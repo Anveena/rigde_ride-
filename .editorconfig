@@ -1,5 +1,12 @@
 root = true
 
+[*]
+end_of_line = lf
+
 [*.{cpp,h,cs,py,ps1,md,ini,proto,uproject}]
 charset = utf-8
 insert_final_newline = true
+
+[Scripts/Validation/Fixtures/World/*]
+end_of_line = unset
+insert_final_newline = unset
