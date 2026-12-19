@@ -1,0 +1,4 @@
+interface:
+  display_name: "RidgeRide 物件与接触验证"
+  short_description: "验证 RidgeRide 物件复用、软阻力、路肩、分层支撑、碰撞矩阵和接触索引时使用。"
+  default_prompt: "使用 $ridge-contact-qa 复核指定物件的接触、支撑和双人表现。"

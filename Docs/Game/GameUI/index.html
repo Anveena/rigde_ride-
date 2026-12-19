@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ridge Ride · 晨雾菜单 × 竞速 HUD</title>
+<link rel="stylesheet" href="Screens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#141516;color:#f6f6f2;font:15px Arial,'Microsoft YaHei',sans-serif}
+button{cursor:pointer;color:inherit;background:none;border:none;font:inherit;padding:0}
+button:focus-visible{outline:2px solid #ffc565;outline-offset:3px}
+main{max-width:2100px;margin:auto;padding:2.3vw 3.4vw}
+header,footer,.bar,.tabs{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+header{padding-bottom:1.5vw;border-bottom:1px solid #383939}
+header b{font-size:1.5em;letter-spacing:-.04em;font-style:italic}
+header span{margin-left:1.6em;color:#d0cfca}
+small,footer{font-size:14px;color:#b8baba}
+#board{display:grid;grid-template-columns:repeat(2,1fr);gap:1.6vw;margin:1.6vw 0;align-items:start}
+.tile{text-align:left;position:relative;display:block;width:100%}
+.tile:hover{outline:2px solid #eee;outline-offset:3px}
+footer{border-top:1px solid #383939;padding:1.5em 0}
+dialog{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:none;background:#0b0c0d;color:#eee;padding:0}
+dialog[open]{display:grid;grid-template-rows:auto 1fr auto}
+.bar{padding:12px 2vw;font-size:14px}
+.tabs[hidden]{display:none}
+.bar button{color:#bcbdbd;padding:7px 9px}
+.bar button:hover,.bar button[aria-pressed=true]{color:#fff;background:#373939}
+#view{min-height:0;display:grid;place-items:center;container-type:size}
+#view .shot{width:min(100cqw,177.77778cqh)}
+#view .shot:fullscreen{background-color:black;display:grid;place-items:center}
+#view .shot:fullscreen .frame{width:min(100vw,177.77778vh);aspect-ratio:16/9;position:relative;inset:auto;container-type:inline-size}
+.labels,.labels svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.labels svg{stroke:#a6ffea;stroke-width:.14;fill:#a6ffea;filter:drop-shadow(0 .06cqw .12cqw #001817)}
+.labels span{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;white-space:nowrap;
+  font:600 1.41cqw/1.45 'Microsoft YaHei',sans-serif;letter-spacing:.015em;padding:.5cqw .85cqw;
+  color:white;background:#092b30f7;box-shadow:0 0 0 .1cqw #a6ffea,0 .15cqw .45cqw #0003;border-radius:.3cqw}
+.labels b{background:#a6ffea;color:#092b30;margin-right:.66cqw;padding:.05cqw .4cqw;border-radius:.13cqw;font-size:1.15cqw}
+.clean .labels{display:none}
+button.toggle,.bar button.toggle{border:1px solid #587872;padding:.54em 1em;color:#a6ffea}
+.tile .caption{display:block;padding:.8em 0 .35em;color:#c9d3d2;font-size:14px}
+#iconSet{grid-column:1/-1;display:flex;justify-content:space-evenly;align-items:center;container-type:inline-size;padding:2.3% 0;background:#26292c}
+#iconSet .loadout{zoom:1.45}
+#samples{display:flex;flex-wrap:wrap;gap:10px 22px}
+#samples[hidden]{display:none}
+#samples div{display:flex;align-items:center;gap:4px}
+#samples button{padding:5px;min-width:32px}
+#samples img{display:block;width:24px}
+#samples button:disabled{opacity:.32;cursor:default}
+#samples [aria-pressed=true]{box-shadow:inset 0 -2px #dcff31}
+.terrain{display:flex;align-items:center;gap:3px}
+.terrain button{font-size:14px;padding:7px 14px;color:#bcbdbd}
+.terrain button[aria-pressed=true]{background:#373939;color:white}
+#powerControls{display:flex;gap:1.4em;flex-wrap:wrap}
+#powerControls[hidden]{display:none}
+#powerControls label{display:flex;align-items:center;gap:.6em;color:#ddd}
+#powerControls input{width:min(10vw,140px);accent-color:#dcff31}
+#powerControls output{min-width:3.1em;font-variant-numeric:tabular-nums}
+
+@media(max-width:850px){
+#board{grid-template-columns:1fr;gap:40px;margin-top:25px}
+.bar,.tabs{gap:3px;justify-content:center}.bar{font-size:13px}.bar small{display:none}
+}
+</style>
+<body class="clean snow">
+<main>
+<header><div><b>RIDGE RIDE</b><span>晨雾菜单 × 竞速 HUD</span></div><div class="terrain"></div><button class="toggle">显示标注　M</button></header>
+<section id="board"></section>
+<footer><span>概念稿 · 骑手、山景和数据仅作演示</span><span>打开双人分屏可分别切换图标，预览剩余次数。</span></footer>
+</main>
+<dialog aria-label="分镜预览">
+<div class="bar"><button id="close">← 总览</button><div class="tabs" id="themes"></div><div id="samples" hidden></div><div><button class="toggle">显示标注　M</button><button id="full">全屏　F</button></div></div>
+<div id="view"></div>
+<div class="bar"><div id="pages" class="tabs"></div><div id="powerControls" hidden><div class="terrain"></div></div></div>
+</dialog>
+<script src="Screens.js"></script>
+<script src="Labels.js"></script>
+<script>
+const names = ['晨雾菜单 × 竞速 HUD','备选菜单 · 山印','备选菜单 · 竞速']
+const pages = ['主菜单','人数','模式','赛前就绪','双人分屏','结算']
+const get = id => document.getElementById(id)
+const modal = document.querySelector('dialog')
+let theme = 0, page = 0
+function changeTerrain(snow){
+  document.body.classList.toggle('snow',snow)
+  for(const btn of document.querySelectorAll('.terrain button')){
+    btn.setAttribute('aria-pressed',String((btn.dataset.terrain==='snow')===snow))
+  }
+}
+for(const bar of document.querySelectorAll('.terrain')){
+  bar.innerHTML='<button data-terrain="snow">雪地</button><button data-terrain="trail">山地</button>'
+  bar.onclick=e=>{if(e.target.dataset.terrain)changeTerrain(e.target.dataset.terrain==='snow')}
+}
+changeTerrain(true)
+for(const [i,r] of riders.entries()){
+  const label=document.createElement('label')
+  label.innerHTML=(i?'右屏':'左屏')+'力量<input type="range" min="0" max="100" value="'+r.power+'"><output>'+r.power+'%</output>'
+  label.querySelector('input').oninput=e=>{
+    r.power=e.target.valueAsNumber
+    label.querySelector('output').textContent=r.power+'%'
+    for(const dial of document.querySelectorAll('.lane.p'+i+' .speed'))dial.outerHTML=speedDial(r)
+    refreshLabels()
+  }
+  get('powerControls').append(label)
+}
+const order = [0,4,1,2,3,5]
+get('board').innerHTML = order.map(s=>
+  '<button class="tile" aria-label="'+pages[s]+'" onclick="openShot(0,'+s+')"><span class="caption">'+pages[s]+'</span>'+screenArt(0,s)+'</button>').join('')
+get('board').children[1].insertAdjacentHTML('afterend','<div id="iconSet">'+
+  Object.keys(icons).map(weapon=>loadout({weapon,bottles:3})).join('')+'</div>')
+get('samples').innerHTML = ['左屏','右屏'].map((label,i)=>
+  '<div data-seat="'+i+'">'+label+Object.keys(icons).map(id=>
+    '<button data-action="'+id+'" aria-label="'+label+' '+icons[id]+'"><img src="'+iconPath(id)+'" alt=""></button>').join('')+
+    '<button data-action="use">−1</button><button data-action="reset">重置</button></div>').join('')
+function syncSamples(){
+  for(const btn of get('samples').querySelectorAll('button')){
+    const rider=riders[btn.parentNode.dataset.seat]
+    const action=btn.dataset.action
+    if(action in icons)btn.setAttribute('aria-pressed',rider.weapon===action)
+    if(action==='use')btn.disabled=rider.weapon!=='Bottle' || rider.bottles===0
+    if(action==='reset')btn.disabled=rider.bottles===3
+  }
+}
+get('samples').onclick=e=>{
+  const btn=e.target.closest('button')
+  if(!btn)return
+  const seat=btn.parentNode.dataset.seat
+  const rider=riders[seat]
+  const action=btn.dataset.action
+  if(action in icons)rider.weapon=action
+  if(action==='reset')rider.bottles=3
+  if(action==='use' && rider.weapon==='Bottle')rider.bottles=Math.max(0,rider.bottles-1)
+  for(const badge of document.querySelectorAll('.lane.p'+seat+' .loadout'))badge.outerHTML=loadout(rider)
+  syncSamples()
+  refreshLabels()
+}
+function refreshLabels(){
+  if(!document.body.classList.contains('clean'))document.querySelectorAll('.frame').forEach(watchLabels)
+}
+function toggleLabels(){
+  const clean=document.body.classList.toggle('clean')
+  document.querySelectorAll('.toggle').forEach(b=>b.textContent=(clean?'显示':'隐藏')+'标注　M')
+  refreshLabels()
+}
+document.querySelectorAll('.toggle').forEach(b=>b.onclick=toggleLabels)
+document.fonts.ready.then(refreshLabels)
+function makeTabs(id,names,change){
+  names.forEach((n,i)=>{
+    const btn = document.createElement('button')
+    btn.textContent = n
+    btn.onclick = ()=>change(i)
+    get(id).append(btn)
+  })
+}
+makeTabs('themes',names,i=>openShot(i,page))
+makeTabs('pages',pages,i=>openShot(theme,i))
+get('view').innerHTML = '<div class="shot"><div class="frame"></div></div>'
+const stage = get('view').firstChild
+function openShot(t,s){
+  theme = (t+names.length)%names.length
+  page = (s+pages.length)%pages.length
+  stage.firstChild.innerHTML = scene(theme,page)
+  get('themes').hidden = page===4
+  get('samples').hidden = page!==4
+  get('powerControls').hidden = page!==4
+  if(page===4)syncSamples()
+  stage.setAttribute('aria-label',names[theme]+' '+pages[page])
+  for (let [id,val] of [['themes',theme],['pages',page]]){
+    Array.from(get(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===val))
+  }
+  if(!modal.open){modal.showModal();document.body.style.overflow='hidden'}
+  if(!document.body.classList.contains('clean'))watchLabels(stage.firstChild)
+}
+modal.onclose = ()=>{document.body.style.overflow=''}
+get('close').onclick = ()=>modal.close()
+get('full').onclick = ()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen()
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return
+  if(e.target.matches('input') && e.key.startsWith('Arrow'))return
+  if(page===4 && modal.open && e.key.toLowerCase()==='s'){changeTerrain(!document.body.classList.contains('snow'));return}
+  if(e.key.toLowerCase()==='m'){toggleLabels();return}
+  if(!modal.open && !e.key.startsWith('Arrow'))return
+  switch(e.key){
+    case 'ArrowRight':if(page!==4)openShot(theme+1,page);break
+    case 'ArrowLeft':if(page!==4)openShot(theme-1,page);break
+    case 'ArrowDown':openShot(theme,page+1);break
+    case 'ArrowUp':openShot(theme,page-1);break
+    case 'f':case 'F':get('full').click();break
+    default:return
+  }
+  e.preventDefault()
+})
+</script>
+</html>
+
+

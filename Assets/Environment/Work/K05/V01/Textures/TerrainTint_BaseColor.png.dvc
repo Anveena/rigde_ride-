@@ -1,0 +1,5 @@
+outs:
+- md5: 44d452f8de1f1ef4ccbf53543ccf935d
+  size: 19473645
+  hash: md5
+  path: TerrainTint_BaseColor.png

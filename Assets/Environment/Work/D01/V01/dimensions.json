@@ -1,0 +1,92 @@
+{
+  "SM_D01_Ribbon_LOD0.glb": {
+    "sha256": "81234d97ee57021605f6d93b53f7f90a357d207d491c064d021a68452673e8b2",
+    "triangles": 80,
+    "slots": 1,
+    "textures": {
+      "Ribbon_BaseColor": [
+        512,
+        512
+      ],
+      "Ribbon_Normal": [
+        512,
+        512
+      ],
+      "Ribbon_ORM": [
+        512,
+        512
+      ]
+    },
+    "min_cm": [
+      0.0,
+      -0.3693220317363739,
+      59.35000228881836
+    ],
+    "max_cm": [
+      100.0,
+      0.3693220317363739,
+      79.0
+    ],
+    "max_excess_cm": 0.0
+  },
+  "SM_D01_Ribbon_LOD1.glb": {
+    "sha256": "cc7ca72c4454dd4a71eee876643004d40baea466994766afbf3926d89965ee03",
+    "triangles": 40,
+    "slots": 1,
+    "textures": {
+      "Ribbon_BaseColor": [
+        512,
+        512
+      ],
+      "Ribbon_Normal": [
+        512,
+        512
+      ],
+      "Ribbon_ORM": [
+        512,
+        512
+      ]
+    },
+    "min_cm": [
+      0.0,
+      -0.3693220317363739,
+      59.35000228881836
+    ],
+    "max_cm": [
+      100.0,
+      0.3693220317363739,
+      79.0
+    ],
+    "max_excess_cm": 0.0
+  },
+  "SM_D01_Ribbon_LOD2.glb": {
+    "sha256": "296ad8e17ffe705ff29218a731112618c739495929d523b02fb267eddfd3746f",
+    "triangles": 4,
+    "slots": 1,
+    "textures": {
+      "Ribbon_BaseColor": [
+        512,
+        512
+      ],
+      "Ribbon_Normal": [
+        512,
+        512
+      ],
+      "Ribbon_ORM": [
+        512,
+        512
+      ]
+    },
+    "min_cm": [
+      0.0,
+      -5.878304760059908e-17,
+      59.35000228881836
+    ],
+    "max_cm": [
+      100.0,
+      1.439769284647742e-32,
+      79.0
+    ],
+    "max_excess_cm": 0.0
+  }
+}

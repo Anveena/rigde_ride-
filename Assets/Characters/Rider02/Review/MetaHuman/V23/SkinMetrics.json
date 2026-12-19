@@ -1,0 +1,102 @@
+{
+  "regions": {
+    "forehead": [
+      1820,
+      660,
+      170,
+      105
+    ],
+    "lit_cheek": [
+      1595,
+      1115,
+      130,
+      105
+    ],
+    "shadow_cheek": [
+      2110,
+      1115,
+      130,
+      105
+    ],
+    "nose": [
+      1880,
+      1075,
+      68,
+      95
+    ]
+  },
+  "frames": {
+    "O:/dev/Sports/Saved/Reports/Assets/Rider02/20261213-Rebuild/V23/Studio/v17-front.png": {
+      "forehead": {
+        "gray": 138.351,
+        "band_rms": 1.6549
+      },
+      "lit_cheek": {
+        "gray": 138.057,
+        "band_rms": 1.3609
+      },
+      "shadow_cheek": {
+        "gray": 124.444,
+        "band_rms": 1.2527
+      },
+      "nose": {
+        "gray": 134.431,
+        "band_rms": 1.7952
+      }
+    },
+    "O:/dev/Sports/Saved/Reports/Assets/Rider02/20261213-Rebuild/V23/Studio/v23-front.png": {
+      "forehead": {
+        "gray": 138.692,
+        "band_rms": 1.6075
+      },
+      "lit_cheek": {
+        "gray": 150.059,
+        "band_rms": 1.7507
+      },
+      "shadow_cheek": {
+        "gray": 116.078,
+        "band_rms": 1.2425
+      },
+      "nose": {
+        "gray": 136.21,
+        "band_rms": 1.9136
+      }
+    },
+    "O:/dev/Sports/Saved/Reports/Assets/Rider02/20261213-Rebuild/V23/Neutral/v17-front.png": {
+      "forehead": {
+        "gray": 129.51,
+        "band_rms": 1.4258
+      },
+      "lit_cheek": {
+        "gray": 126.215,
+        "band_rms": 1.2853
+      },
+      "shadow_cheek": {
+        "gray": 132.768,
+        "band_rms": 1.4312
+      },
+      "nose": {
+        "gray": 128.675,
+        "band_rms": 1.6897
+      }
+    },
+    "O:/dev/Sports/Saved/Reports/Assets/Rider02/20261213-Rebuild/V23/Neutral/v23-front.png": {
+      "forehead": {
+        "gray": 130.338,
+        "band_rms": 1.3914
+      },
+      "lit_cheek": {
+        "gray": 123.721,
+        "band_rms": 1.3142
+      },
+      "shadow_cheek": {
+        "gray": 138.601,
+        "band_rms": 2.2281
+      },
+      "nose": {
+        "gray": 127.855,
+        "band_rms": 1.8029
+      }
+    }
+  }
+}

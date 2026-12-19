@@ -1,0 +1,6 @@
+outs:
+- md5: 25960956b6343f5ee7d55260b9d8ac75.dir
+  size: 6053452
+  nfiles: 23
+  hash: md5
+  path: Bike16

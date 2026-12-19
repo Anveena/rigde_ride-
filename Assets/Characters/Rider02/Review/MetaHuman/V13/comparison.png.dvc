@@ -1,0 +1,5 @@
+outs:
+- md5: 0dd5ae80aa47477c7d8876d321d7b2e9
+  size: 2507652
+  hash: md5
+  path: comparison.png

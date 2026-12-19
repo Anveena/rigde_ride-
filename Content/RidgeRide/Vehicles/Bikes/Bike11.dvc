@@ -1,0 +1,6 @@
+outs:
+- md5: 579ddb5d9e29330f324d1b6bca0cf6ad.dir
+  size: 6155890
+  nfiles: 25
+  hash: md5
+  path: Bike11

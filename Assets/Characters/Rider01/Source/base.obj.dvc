@@ -1,0 +1,5 @@
+outs:
+- md5: 89848fdd9706aa0c9d33b12361a9e407
+  size: 1749303
+  hash: md5
+  path: base.obj

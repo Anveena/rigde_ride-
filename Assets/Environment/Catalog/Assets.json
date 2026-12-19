@@ -1,0 +1,1160 @@
+{
+  "A01": {
+    "name": "带皮倒木",
+    "category": "Vegetation/Deadwood",
+    "source": "Work/A01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "trail-log",
+    "mesh": "Field/A01/SM_A01",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_A01_Bark_LOD0.glb"
+  },
+  "A02": {
+    "name": "湿泥根盘",
+    "category": "Vegetation/Deadwood",
+    "source": "Work/A02",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "trail-root",
+    "mesh": "Field/A02/SM_A02",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_A02_Loam_LOD0.glb"
+  },
+  "B01": {
+    "name": "云杉",
+    "category": "Vegetation/Trees",
+    "source": "Work/B01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "boreal"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "tree",
+    "mesh": "Field/B01/SM_B01",
+    "auxiliary": [
+      "Field/B01/Far/SM_B01L3"
+    ],
+    "auxSource": "V01/Export/SM_B01_Race_LOD3.glb",
+    "primary": "V01/Export/SM_B01_Race_LOD0.glb"
+  },
+  "C01": {
+    "name": "低矮裂冰",
+    "category": "SnowIce/Ice",
+    "source": "Work/C01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "polar"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "trail-ice",
+    "mesh": "Field/C01/SM_C01",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_C01_Shelf_LOD0.glb"
+  },
+  "C02": {
+    "name": "尖顶冰峰",
+    "category": "SnowIce/Ice",
+    "source": "Work/C02",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "polar"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "trail-fin",
+    "mesh": "Field/C02/SM_C02",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_C02_Pinnacle_LOD0.glb"
+  },
+  "D01": {
+    "name": "红白赛事带",
+    "category": "Props/Markers",
+    "source": "Work/D01",
+    "status": "mesh",
+    "climates": [
+      "all"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "trail-tape",
+    "mesh": "Field/D01/SM_D01",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_D01_Ribbon_LOD0.glb"
+  },
+  "D02": {
+    "name": "柔性标杆",
+    "category": "Props/Markers",
+    "source": "Work/D02",
+    "status": "mesh",
+    "climates": [
+      "all"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "marker",
+    "mesh": "Field/D02/SM_D02",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_D02_Flex_LOD0.glb"
+  },
+  "E01": {
+    "name": "压雪与松雪",
+    "category": "Materials/Snow",
+    "source": "Work/E01",
+    "status": "textures",
+    "climates": [
+      "mountain",
+      "polar"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "surface-only"
+  },
+  "F01": {
+    "name": "索道参考",
+    "category": "Infrastructure/Lifts",
+    "source": "Work/F01",
+    "status": "reference",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "none"
+  },
+  "F02": {
+    "name": "村落参考",
+    "category": "Buildings/Houses",
+    "source": "Work/F02",
+    "status": "reference",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "none"
+  },
+  "G01": {
+    "name": "低矮碎片岩",
+    "category": "Geology/Gravel",
+    "source": "Work/G01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/G01/SM_G01",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_G01.glb"
+  },
+  "G02": {
+    "name": "赛道石障",
+    "category": "Geology/Boulders",
+    "source": "Work/G02",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "trail-rock",
+    "mesh": "Field/G02/SM_G02",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_G02.glb"
+  },
+  "G03": {
+    "name": "草甸白花",
+    "category": "Vegetation/Flowers",
+    "source": "Work/G03",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer"
+    ],
+    "contact": "visual",
+    "mesh": "Field/G03/SM_G03",
+    "primary": "V01/Export/SM_G03.glb"
+  },
+  "G04": {
+    "name": "林下蕨丛",
+    "category": "Vegetation/Ferns",
+    "source": "Work/G04",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/G04/SM_G04",
+    "primary": "V01/Export/SM_G04.glb"
+  },
+  "G05": {
+    "name": "碎石、压土、松针和草皮",
+    "category": "Materials/Ground",
+    "source": "Work/G05",
+    "status": "textures",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "surface-only"
+  },
+  "G06": {
+    "name": "方向引导牌",
+    "category": "Props/Markers",
+    "source": "Work/G06",
+    "status": "mesh",
+    "climates": [
+      "all"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/G06/SM_G06",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_G06.glb"
+  },
+  "H01": {
+    "name": "沿街旅店",
+    "category": "Buildings/Houses",
+    "source": "Work/H01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "building",
+    "mesh": "Field/H01/SM_H01",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_H01.glb"
+  },
+  "H02": {
+    "name": "木板农舍",
+    "category": "Buildings/Houses",
+    "source": "Work/H02",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "building",
+    "mesh": "Field/H02/SM_H02",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_H02.glb"
+  },
+  "H03": {
+    "name": "高冠云杉",
+    "category": "Vegetation/Trees",
+    "source": "Work/H03",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "boreal"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "tree",
+    "mesh": "Field/H03/SM_H03",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_H03_LOD0.glb",
+    "atlas": "V02/Textures/T_H03_Foliage.png"
+  },
+  "H04": {
+    "name": "山毛榉",
+    "category": "Vegetation/Trees",
+    "source": "Work/H04",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "tree",
+    "mesh": "Field/H04/SM_H04",
+    "primary": "V01/Export/SM_H04_LOD0.glb"
+  },
+  "H05": {
+    "name": "岩层、草甸与沥青",
+    "category": "Materials/Ground",
+    "source": "Work/H05",
+    "status": "textures",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "surface-only"
+  },
+  "H06": {
+    "name": "隔离栏",
+    "category": "Roads/Barriers",
+    "source": "Work/H06",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "rail",
+    "mesh": "Field/H06/SM_H06",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_H06.glb"
+  },
+  "J01": {
+    "name": "草甸细草与野花",
+    "category": "Vegetation/Grasses",
+    "source": "Work/J01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer"
+    ],
+    "contact": "visual",
+    "mesh": "Field/J01/SM_J01",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_J01.glb",
+    "atlas": "V02/Textures/T_J01_Foliage.png"
+  },
+  "J02": {
+    "name": "林缘开花灌木",
+    "category": "Vegetation/Shrubs",
+    "source": "Work/J02",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer"
+    ],
+    "contact": "visual",
+    "mesh": "Field/J02/SM_J02",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_J02.glb",
+    "atlas": "V02/Textures/T_J02_Foliage.png"
+  },
+  "J03": {
+    "name": "浅根与松针",
+    "category": "Vegetation/GroundCover",
+    "source": "Work/J03",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/J03/SM_J03",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_J03.glb",
+    "atlas": "V02/Textures/T_J03_Foliage.png"
+  },
+  "J04": {
+    "name": "木石山屋",
+    "category": "Buildings/Houses",
+    "source": "Work/J04",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "building",
+    "mesh": "Field/J04/SM_J04",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_J04.glb"
+  },
+  "J05": {
+    "name": "沿路木栅栏",
+    "category": "Roads/Barriers",
+    "source": "Work/J05",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "fence",
+    "mesh": "Field/J05/SM_J05",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_J05.glb"
+  },
+  "J06": {
+    "name": "村道路灯",
+    "category": "Infrastructure/Lighting",
+    "source": "Work/J06",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "lamp",
+    "mesh": "Field/J06/SM_J06",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_J06.glb"
+  },
+  "J07": {
+    "name": "远景雪脊",
+    "category": "Geology/Massifs",
+    "source": "Work/J07",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "polar"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/J07/SM_J07",
+    "primary": "V01/Export/SM_J07.glb"
+  },
+  "J08": {
+    "name": "远景台地",
+    "category": "Geology/Massifs",
+    "source": "Work/J08",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/J08/SM_J08",
+    "primary": "V01/Export/SM_J08.glb"
+  },
+  "J09": {
+    "name": "岩壁露头",
+    "category": "Geology/Cliffs",
+    "source": "Work/J09",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "outcrop",
+    "mesh": "Field/J09/SM_J09",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_J09.glb"
+  },
+  "J10": {
+    "name": "索道塔架",
+    "category": "Infrastructure/Lifts",
+    "source": "Work/J10",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "tower",
+    "mesh": "Field/J10/SM_J10",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_J10.glb"
+  },
+  "J11": {
+    "name": "索道吊厢",
+    "category": "Infrastructure/Lifts",
+    "source": "Work/J11",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/J11/SM_J11",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_J11.glb"
+  },
+  "K01": {
+    "name": "高干针叶树",
+    "category": "Vegetation/Trees",
+    "source": "Work/K01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "boreal"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "tree",
+    "mesh": "Field/K01/SM_K01",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_K01.glb",
+    "atlas": "V02/Textures/T_K01_Foliage.png"
+  },
+  "K02": {
+    "name": "不规则阔叶树",
+    "category": "Vegetation/Trees",
+    "source": "Work/K02",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "tree",
+    "mesh": "Field/K02/SM_K02",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_K02.glb",
+    "atlas": "V02/Textures/T_K02_Foliage.png"
+  },
+  "K03": {
+    "name": "林下倒枝与灌木",
+    "category": "Vegetation/Shrubs",
+    "source": "Work/K03",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/K03/SM_K03",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_K03.glb",
+    "atlas": "V02/Textures/T_K03_Foliage.png"
+  },
+  "K04": {
+    "name": "片岩碎砾",
+    "category": "Geology/Gravel",
+    "source": "Work/K04",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/K04/SM_K04",
+    "versions": {
+      "V01": "base",
+      "V02": "textures"
+    },
+    "primary": "V01/Export/SM_K04.glb"
+  },
+  "K05": {
+    "name": "山体地表",
+    "category": "Materials/Ground",
+    "source": "Work/K05",
+    "status": "textures",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "surface-only"
+  },
+  "K07": {
+    "name": "冰川主脊",
+    "category": "Geology/Massifs",
+    "source": "Work/K07",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "polar"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/K07/SM_K07",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_K07.glb",
+    "atlas": "V02/Textures/T_K07_Massif.png"
+  },
+  "K08": {
+    "name": "陡崖与残雪",
+    "category": "Geology/Massifs",
+    "source": "Work/K08",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/K08/SM_K08",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_K08.glb",
+    "atlas": "V02/Textures/T_K08_Massif.png"
+  },
+  "K09": {
+    "name": "低山双肩",
+    "category": "Geology/Massifs",
+    "source": "Work/K09",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/K09/SM_K09",
+    "versions": {
+      "V01": "base",
+      "V02": "mesh-atlas"
+    },
+    "primary": "V02/Export/SM_K09.glb",
+    "atlas": "V02/Textures/T_K09_Massif.png"
+  },
+  "N01": {
+    "name": "风剪山地松",
+    "category": "Vegetation/Trees",
+    "source": "Work/N01",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "boreal"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N01/SM_N01",
+    "primary": "V01/Export/N01.glb",
+    "atlas": "V01/Textures/T_N01_Foliage.png"
+  },
+  "N02": {
+    "name": "多干山桤木",
+    "category": "Vegetation/Trees",
+    "source": "Work/N02",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N02/SM_N02",
+    "primary": "V01/Export/N02.glb",
+    "atlas": "V01/Textures/T_N02_Foliage.png"
+  },
+  "N03": {
+    "name": "雷击折顶枯杉",
+    "category": "Vegetation/Deadwood",
+    "source": "Work/N03",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "boreal"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N03/SM_N03",
+    "primary": "V01/Export/N03.glb",
+    "atlas": "V01/Textures/T_N03_Foliage.png"
+  },
+  "N11": {
+    "name": "长叶禾草",
+    "category": "Vegetation/Grasses",
+    "source": "Work/N11",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N11/SM_N11",
+    "primary": "V01/Export/N11.glb",
+    "atlas": "V01/Textures/N11_BaseColor.png"
+  },
+  "N12": {
+    "name": "白花草甸",
+    "category": "Vegetation/Flowers",
+    "source": "Work/N12",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N12/SM_N12",
+    "primary": "V01/Export/N12.glb",
+    "atlas": "V01/Textures/N12_BaseColor.png"
+  },
+  "N13": {
+    "name": "林下蕨丛",
+    "category": "Vegetation/Ferns",
+    "source": "Work/N13",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N13/SM_N13",
+    "primary": "V01/Export/N13.glb",
+    "atlas": "V01/Textures/N13_BaseColor.png"
+  },
+  "N14": {
+    "name": "越橘",
+    "category": "Vegetation/Shrubs",
+    "source": "Work/N14",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N14/SM_N14",
+    "primary": "V01/Export/N14.glb",
+    "atlas": "V01/Textures/N14_BaseColor.png"
+  },
+  "N15": {
+    "name": "林床枯枝",
+    "category": "Vegetation/Deadwood",
+    "source": "Work/N15",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N15/SM_N15",
+    "primary": "V01/Export/N15.glb",
+    "atlas": "V01/Textures/N15_BaseColor.png"
+  },
+  "N21": {
+    "name": "细砾河道扇",
+    "category": "Geology/Gravel",
+    "source": "Work/N21",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N21/SM_N21",
+    "primary": "V01/Export/N21.glb",
+    "atlas": "V01/Textures/T_N21_BaseColor.png"
+  },
+  "N22": {
+    "name": "冷灰板岩片堆",
+    "category": "Geology/Gravel",
+    "source": "Work/N22",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N22/SM_N22",
+    "primary": "V01/Export/N22.glb",
+    "atlas": "V01/Textures/T_N22_BaseColor.png"
+  },
+  "N23": {
+    "name": "半埋风化崖石",
+    "category": "Geology/Boulders",
+    "source": "Work/N23",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate",
+      "arid"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N23/SM_N23",
+    "primary": "V01/Export/N23.glb",
+    "atlas": "V01/Textures/T_N23_BaseColor.png"
+  },
+  "N24": {
+    "name": "雪线黑云母碎岩",
+    "category": "Geology/Gravel",
+    "source": "Work/N24",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "polar"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N24/SM_N24",
+    "primary": "V01/Export/N24.glb",
+    "atlas": "V01/Textures/T_N24_BaseColor.png"
+  },
+  "N25": {
+    "name": "苔藓林缘块石",
+    "category": "Geology/Boulders",
+    "source": "Work/N25",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N25/SM_N25",
+    "primary": "V01/Export/N25.glb",
+    "atlas": "V01/Textures/T_N25_BaseColor.png"
+  },
+  "N31": {
+    "name": "伏倒细草",
+    "category": "Vegetation/Grasses",
+    "source": "Work/N31",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N31/SM_N31",
+    "primary": "V01/Export/N31.glb",
+    "atlas": "V01/Textures/N31_BaseColor.png"
+  },
+  "N32": {
+    "name": "苔藓混生幼苗",
+    "category": "Vegetation/GroundCover",
+    "source": "Work/N32",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N32/SM_N32",
+    "primary": "V01/Export/N32.glb",
+    "atlas": "V01/Textures/N32_BaseColor.png"
+  },
+  "N33": {
+    "name": "外露侧根",
+    "category": "Vegetation/Deadwood",
+    "source": "Work/N33",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N33/SM_N33",
+    "primary": "V01/Export/N33.glb",
+    "atlas": "V01/Textures/N33_BaseColor.png"
+  },
+  "N34": {
+    "name": "折枝针叶",
+    "category": "Vegetation/GroundCover",
+    "source": "Work/N34",
+    "status": "mesh",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "visual",
+    "mesh": "Field/N34/SM_N34",
+    "primary": "V01/Export/N34.glb",
+    "atlas": "V01/Textures/N34_BaseColor.png"
+  },
+  "HayLoft": {
+    "name": "干草棚",
+    "category": "Buildings/Houses",
+    "source": "Buildings/HayLoft",
+    "status": "source",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "unverified"
+  },
+  "SpruceKit": {
+    "name": "云杉组件",
+    "category": "Vegetation/Trees",
+    "source": "Vegetation/SpruceKit",
+    "status": "source",
+    "climates": [
+      "mountain",
+      "temperate",
+      "boreal"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "unverified"
+  },
+  "Foliage01": {
+    "name": "挪威云杉试件",
+    "category": "Vegetation/Trees",
+    "source": "Vegetation/Foliage01",
+    "status": "source",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "all"
+    ],
+    "contact": "unverified"
+  },
+  "Foliage02": {
+    "name": "高山羊茅草丛",
+    "category": "Vegetation/Grasses",
+    "source": "Vegetation/Foliage02",
+    "status": "source",
+    "climates": [
+      "mountain",
+      "temperate"
+    ],
+    "seasons": [
+      "spring",
+      "summer",
+      "autumn"
+    ],
+    "contact": "unverified"
+  }
+}

@@ -1,0 +1,6 @@
+outs:
+- md5: c72e9d7986cf4bda5fd8c87e4173415e.dir
+  size: 6022752
+  nfiles: 2
+  hash: md5
+  path: Export

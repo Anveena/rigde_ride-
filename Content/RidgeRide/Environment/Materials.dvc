@@ -1,0 +1,6 @@
+outs:
+- md5: 88cefe1a790b059f30b2671f60ea3d99.dir
+  size: 123308637
+  nfiles: 13
+  hash: md5
+  path: Materials

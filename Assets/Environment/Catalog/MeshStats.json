@@ -1,0 +1,666 @@
+{
+  "A01": {
+    "nanite": true,
+    "sizeCm": [
+      511.31,
+      101.89,
+      75.85
+    ],
+    "slots": 2,
+    "triangles": [
+      810,
+      2848,
+      502
+    ]
+  },
+  "A02": {
+    "nanite": true,
+    "sizeCm": [
+      222.95,
+      273.42,
+      302.4
+    ],
+    "slots": 2,
+    "triangles": [
+      8562,
+      3888,
+      672
+    ]
+  },
+  "B01": {
+    "nanite": true,
+    "sizeCm": [
+      490.0,
+      497.26,
+      1402.76
+    ],
+    "slots": 3,
+    "triangles": [
+      5378,
+      1992,
+      300,
+      4
+    ]
+  },
+  "C01": {
+    "nanite": true,
+    "sizeCm": [
+      173.15,
+      140.25,
+      141.14
+    ],
+    "slots": 1,
+    "triangles": [
+      1403,
+      960,
+      200
+    ]
+  },
+  "C02": {
+    "nanite": true,
+    "sizeCm": [
+      192.72,
+      169.14,
+      389.16
+    ],
+    "slots": 1,
+    "triangles": [
+      1790,
+      1848,
+      360
+    ]
+  },
+  "D01": {
+    "nanite": true,
+    "sizeCm": [
+      100.0,
+      0.74,
+      19.65
+    ],
+    "slots": 1,
+    "triangles": [
+      80,
+      40,
+      4
+    ]
+  },
+  "D02": {
+    "nanite": true,
+    "sizeCm": [
+      13.96,
+      14.64,
+      178.81
+    ],
+    "slots": 1,
+    "triangles": [
+      256,
+      198,
+      48
+    ]
+  },
+  "G01": {
+    "nanite": true,
+    "sizeCm": [
+      130.0,
+      85.0,
+      27.05
+    ],
+    "slots": 1,
+    "triangles": [
+      510
+    ]
+  },
+  "G02": {
+    "nanite": true,
+    "sizeCm": [
+      350.0,
+      180.0,
+      192.0
+    ],
+    "slots": 1,
+    "triangles": [
+      1174
+    ]
+  },
+  "G03": {
+    "nanite": true,
+    "sizeCm": [
+      116.84,
+      96.25,
+      59.02
+    ],
+    "slots": 1,
+    "triangles": [
+      302
+    ]
+  },
+  "G04": {
+    "nanite": true,
+    "sizeCm": [
+      130.08,
+      107.9,
+      69.0
+    ],
+    "slots": 1,
+    "triangles": [
+      446
+    ]
+  },
+  "G06": {
+    "nanite": true,
+    "sizeCm": [
+      75.0,
+      3.0,
+      146.5
+    ],
+    "slots": 1,
+    "triangles": [
+      64
+    ]
+  },
+  "H01": {
+    "nanite": true,
+    "sizeCm": [
+      1275.5,
+      1009.65,
+      1415.2
+    ],
+    "slots": 1,
+    "triangles": [
+      2986
+    ]
+  },
+  "H02": {
+    "nanite": true,
+    "sizeCm": [
+      998.15,
+      840.35,
+      1181.2
+    ],
+    "slots": 1,
+    "triangles": [
+      2264
+    ]
+  },
+  "H03": {
+    "nanite": false,
+    "sizeCm": [
+      572.9,
+      477.85,
+      1753.71
+    ],
+    "slots": 1,
+    "triangles": [
+      2648,
+      354
+    ]
+  },
+  "H04": {
+    "nanite": true,
+    "sizeCm": [
+      731.69,
+      750.01,
+      1200.14
+    ],
+    "slots": 1,
+    "triangles": [
+      1640,
+      392
+    ]
+  },
+  "H06": {
+    "nanite": true,
+    "sizeCm": [
+      209.81,
+      67.68,
+      110.19
+    ],
+    "slots": 1,
+    "triangles": [
+      634
+    ]
+  },
+  "J01": {
+    "nanite": false,
+    "sizeCm": [
+      252.55,
+      199.43,
+      65.81
+    ],
+    "slots": 1,
+    "triangles": [
+      1188,
+      396
+    ]
+  },
+  "J02": {
+    "nanite": false,
+    "sizeCm": [
+      214.97,
+      211.25,
+      133.2
+    ],
+    "slots": 1,
+    "triangles": [
+      1118,
+      286
+    ]
+  },
+  "J03": {
+    "nanite": false,
+    "sizeCm": [
+      236.29,
+      182.19,
+      29.11
+    ],
+    "slots": 1,
+    "triangles": [
+      1160,
+      388
+    ]
+  },
+  "J04": {
+    "nanite": true,
+    "sizeCm": [
+      1136.9,
+      1000.2,
+      1095.8
+    ],
+    "slots": 1,
+    "triangles": [
+      2008
+    ]
+  },
+  "J05": {
+    "nanite": true,
+    "sizeCm": [
+      299.9,
+      34.48,
+      125.58
+    ],
+    "slots": 1,
+    "triangles": [
+      947
+    ]
+  },
+  "J06": {
+    "nanite": true,
+    "sizeCm": [
+      123.2,
+      64.87,
+      472.1
+    ],
+    "slots": 1,
+    "triangles": [
+      1448
+    ]
+  },
+  "J07": {
+    "nanite": true,
+    "sizeCm": [
+      280000.0,
+      135000.0,
+      210000.0
+    ],
+    "slots": 1,
+    "triangles": [
+      4812
+    ]
+  },
+  "J08": {
+    "nanite": true,
+    "sizeCm": [
+      330000.0,
+      160000.0,
+      190000.0
+    ],
+    "slots": 1,
+    "triangles": [
+      3342
+    ]
+  },
+  "J09": {
+    "nanite": true,
+    "sizeCm": [
+      1200.0,
+      600.0,
+      780.0
+    ],
+    "slots": 1,
+    "triangles": [
+      1942
+    ]
+  },
+  "J10": {
+    "nanite": true,
+    "sizeCm": [
+      444.5,
+      599.6,
+      1655.8
+    ],
+    "slots": 1,
+    "triangles": [
+      2194
+    ]
+  },
+  "J11": {
+    "nanite": true,
+    "sizeCm": [
+      279.97,
+      227.58,
+      435.4
+    ],
+    "slots": 1,
+    "triangles": [
+      811
+    ]
+  },
+  "K01": {
+    "nanite": false,
+    "sizeCm": [
+      401.93,
+      462.72,
+      1961.92
+    ],
+    "slots": 1,
+    "triangles": [
+      4406,
+      400
+    ]
+  },
+  "K02": {
+    "nanite": false,
+    "sizeCm": [
+      674.75,
+      782.92,
+      1163.2
+    ],
+    "slots": 1,
+    "triangles": [
+      4936,
+      390
+    ]
+  },
+  "K03": {
+    "nanite": false,
+    "sizeCm": [
+      284.9,
+      152.1,
+      110.87
+    ],
+    "slots": 1,
+    "triangles": [
+      1048,
+      280
+    ]
+  },
+  "K04": {
+    "nanite": true,
+    "sizeCm": [
+      250.0,
+      150.0,
+      21.51
+    ],
+    "slots": 1,
+    "triangles": [
+      586
+    ]
+  },
+  "K07": {
+    "nanite": true,
+    "sizeCm": [
+      900000.0,
+      460000.0,
+      319000.0
+    ],
+    "slots": 1,
+    "triangles": [
+      4984
+    ]
+  },
+  "K08": {
+    "nanite": true,
+    "sizeCm": [
+      800000.0,
+      400000.0,
+      294999.97
+    ],
+    "slots": 1,
+    "triangles": [
+      4510
+    ]
+  },
+  "K09": {
+    "nanite": true,
+    "sizeCm": [
+      960000.0,
+      420000.0,
+      243000.0
+    ],
+    "slots": 1,
+    "triangles": [
+      4216
+    ]
+  },
+  "N01": {
+    "nanite": false,
+    "sizeCm": [
+      527.17,
+      518.58,
+      1241.42
+    ],
+    "slots": 1,
+    "triangles": [
+      5070,
+      342
+    ]
+  },
+  "N02": {
+    "nanite": false,
+    "sizeCm": [
+      546.53,
+      515.43,
+      648.2
+    ],
+    "slots": 1,
+    "triangles": [
+      4548,
+      390
+    ]
+  },
+  "N03": {
+    "nanite": false,
+    "sizeCm": [
+      390.62,
+      369.79,
+      860.02
+    ],
+    "slots": 1,
+    "triangles": [
+      3600,
+      349
+    ]
+  },
+  "N11": {
+    "nanite": false,
+    "sizeCm": [
+      147.91,
+      98.43,
+      50.2
+    ],
+    "slots": 1,
+    "triangles": [
+      1824,
+      128
+    ]
+  },
+  "N12": {
+    "nanite": false,
+    "sizeCm": [
+      143.18,
+      111.2,
+      87.98
+    ],
+    "slots": 1,
+    "triangles": [
+      2124,
+      272
+    ]
+  },
+  "N13": {
+    "nanite": false,
+    "sizeCm": [
+      116.69,
+      116.35,
+      84.57
+    ],
+    "slots": 1,
+    "triangles": [
+      1872,
+      272
+    ]
+  },
+  "N14": {
+    "nanite": false,
+    "sizeCm": [
+      125.58,
+      119.9,
+      89.14
+    ],
+    "slots": 1,
+    "triangles": [
+      2970,
+      300
+    ]
+  },
+  "N15": {
+    "nanite": false,
+    "sizeCm": [
+      169.01,
+      138.32,
+      26.03
+    ],
+    "slots": 1,
+    "triangles": [
+      1774,
+      336
+    ]
+  },
+  "N21": {
+    "nanite": false,
+    "sizeCm": [
+      170.0,
+      70.0,
+      15.32
+    ],
+    "slots": 1,
+    "triangles": [
+      3792,
+      288
+    ]
+  },
+  "N22": {
+    "nanite": false,
+    "sizeCm": [
+      270.0,
+      130.0,
+      65.62
+    ],
+    "slots": 1,
+    "triangles": [
+      4968,
+      768
+    ]
+  },
+  "N23": {
+    "nanite": false,
+    "sizeCm": [
+      340.0,
+      230.0,
+      313.71
+    ],
+    "slots": 1,
+    "triangles": [
+      7980,
+      1884
+    ]
+  },
+  "N24": {
+    "nanite": false,
+    "sizeCm": [
+      260.0,
+      140.0,
+      152.77
+    ],
+    "slots": 1,
+    "triangles": [
+      8940,
+      2124
+    ]
+  },
+  "N25": {
+    "nanite": false,
+    "sizeCm": [
+      140.0,
+      90.0,
+      116.03
+    ],
+    "slots": 1,
+    "triangles": [
+      7788,
+      1836
+    ]
+  },
+  "N31": {
+    "nanite": false,
+    "sizeCm": [
+      85.0,
+      24.0,
+      10.15
+    ],
+    "slots": 1,
+    "triangles": [
+      448,
+      84
+    ]
+  },
+  "N32": {
+    "nanite": false,
+    "sizeCm": [
+      75.0,
+      43.0,
+      17.33
+    ],
+    "slots": 1,
+    "triangles": [
+      448,
+      96
+    ]
+  },
+  "N33": {
+    "nanite": false,
+    "sizeCm": [
+      113.92,
+      54.05,
+      17.43
+    ],
+    "slots": 1,
+    "triangles": [
+      1088,
+      174
+    ]
+  },
+  "N34": {
+    "nanite": false,
+    "sizeCm": [
+      129.26,
+      60.04,
+      8.3
+    ],
+    "slots": 1,
+    "triangles": [
+      928,
+      148
+    ]
+  }
+}

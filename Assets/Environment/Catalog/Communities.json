@@ -1,0 +1,148 @@
+{
+  "communities": {
+    "mixedForest": {
+      "roles": {
+        "fallenLog": "A01",
+        "rootPlate": "A02",
+        "fern": "G04",
+        "beech": "H04",
+        "edgeShrub": "J02",
+        "litter": "J03",
+        "birch": "K02",
+        "underbrush": "K03"
+      },
+      "members": [
+        "A01",
+        "A02",
+        "G04",
+        "G05",
+        "H04",
+        "J02",
+        "J03",
+        "K02",
+        "K03",
+        "N02",
+        "N13",
+        "N14",
+        "N15",
+        "N25",
+        "N32",
+        "N33",
+        "N34"
+      ]
+    },
+    "conifers": {
+      "roles": {
+        "spruce": "B01",
+        "highCanopy": "H03",
+        "fir": "K01"
+      },
+      "members": [
+        "B01",
+        "H03",
+        "K01",
+        "N01",
+        "N03",
+        "SpruceKit",
+        "Foliage01"
+      ]
+    },
+    "glacier": {
+      "roles": {
+        "iceShelf": "C01",
+        "iceFin": "C02",
+        "snowRidge": "J07",
+        "glacierPeak": "K07"
+      },
+      "members": [
+        "C01",
+        "C02",
+        "E01",
+        "J07",
+        "K07",
+        "N24"
+      ]
+    },
+    "course": {
+      "roles": {
+        "raceTape": "D01",
+        "flexPole": "D02",
+        "waymark": "G06"
+      },
+      "members": [
+        "D01",
+        "D02",
+        "G06"
+      ]
+    },
+    "village": {
+      "roles": {
+        "lodge": "H01",
+        "cottage": "H02",
+        "roadRail": "H06",
+        "chalet": "J04",
+        "fence": "J05",
+        "streetLight": "J06",
+        "liftTower": "J10",
+        "gondola": "J11"
+      },
+      "members": [
+        "F01",
+        "F02",
+        "H01",
+        "H02",
+        "H06",
+        "J04",
+        "J05",
+        "J06",
+        "J10",
+        "J11",
+        "HayLoft"
+      ]
+    },
+    "scree": {
+      "roles": {
+        "vergeStone": "G01",
+        "rockObstacle": "G02",
+        "rockBench": "J08",
+        "crag": "J09",
+        "shaleChip": "K04",
+        "cliffPeak": "K08",
+        "spur": "K09"
+      },
+      "members": [
+        "G01",
+        "G02",
+        "J08",
+        "J09",
+        "K04",
+        "K05",
+        "K08",
+        "K09",
+        "N22",
+        "N23"
+      ]
+    },
+    "meadow": {
+      "roles": {
+        "meadowFlower": "G03",
+        "meadowGrass": "J01"
+      },
+      "members": [
+        "G03",
+        "H05",
+        "J01",
+        "N11",
+        "N12",
+        "N31",
+        "Foliage02"
+      ]
+    },
+    "drainage": {
+      "roles": {},
+      "members": [
+        "N21"
+      ]
+    }
+  }
+}

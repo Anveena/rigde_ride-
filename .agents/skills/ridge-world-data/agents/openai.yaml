@@ -1,0 +1,4 @@
+interface:
+  display_name: "RidgeRide 世界数据与协议验证"
+  short_description: "处理 RidgeRide 的 Protobuf 工具链、世界消息负例、空平面和仅数据更新验证时使用。"
+  default_prompt: "使用 $ridge-world-data 核对消息契约和本次数据更新能否直接运行。"

@@ -1,0 +1,126 @@
+{
+  "Packed": {
+    "parent": "SM_E01_Packed_LOD<n>",
+    "axes": "UE cm +X forward +Y right +Z up, GLB (X,Z,Y)/100",
+    "rotationXYZ": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "translation": {
+      "Base": [
+        0,
+        0,
+        0
+      ],
+      "SouthWest": [
+        -200,
+        -200,
+        0
+      ],
+      "NorthEast": [
+        200,
+        200,
+        0
+      ]
+    }
+  },
+  "Powder": {
+    "parent": "SM_E01_Powder_LOD<n>",
+    "axes": "UE cm +X forward +Y right +Z up, GLB (X,Z,Y)/100",
+    "rotationXYZ": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "translation": {
+      "Base": [
+        0,
+        0,
+        0
+      ],
+      "SouthWest": [
+        -200,
+        -200,
+        0
+      ],
+      "NorthEast": [
+        200,
+        200,
+        0
+      ]
+    }
+  },
+  "Groom": {
+    "parent": "SM_E01_Groom_LOD<n>",
+    "axes": "UE cm +X forward +Y right +Z up, GLB (X,Z,Y)/100",
+    "rotationXYZ": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "translation": {
+      "Base": [
+        0,
+        0,
+        0
+      ],
+      "SouthWest": [
+        -50,
+        -200,
+        0
+      ],
+      "NorthEast": [
+        50,
+        200,
+        0
+      ]
+    }
+  },
+  "Rut": {
+    "parent": "SM_E01_Rut_LOD<n>",
+    "axes": "UE cm +X forward +Y right +Z up, GLB (X,Z,Y)/100",
+    "rotationXYZ": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "translation": {
+      "Base": [
+        0,
+        0,
+        0
+      ],
+      "SouthWest": [
+        -50,
+        -200,
+        0
+      ],
+      "NorthEast": [
+        50,
+        200,
+        0
+      ]
+    }
+  }
+}

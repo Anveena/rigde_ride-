@@ -1,0 +1,160 @@
+syntax = "proto3";
+package ridge.runtime;
+option optimize_for = LITE_RUNTIME;
+
+message Material {
+  string name = 1;
+  optional double resistance = 2;
+  optional double grip = 3;
+  optional double hardness = 4;
+  optional double drag_per_m = 5;
+}
+
+message TrailFeature {
+  string id = 1;
+  string mode = 2;
+  optional double radius_cm = 3;
+  optional double height_scale = 4;
+  optional double taper = 5;
+  optional double retention = 6;
+  optional bool continuous = 7;
+  optional uint32 posts = 8;
+}
+
+message Physics {
+  uint32 major = 1;
+  repeated Material materials = 2;
+  repeated TrailFeature features = 3;
+}
+
+// Local-space contact geometry. Definition IDs are shared with the independent visual bindings.
+message Geometry {
+  repeated double xyz_cm = 1;
+  repeated uint32 indices = 2;
+}
+
+message Part {
+  string role = 1;
+  string material_id = 2;
+  Geometry geometry = 3;
+}
+
+message Definition {
+  string id = 1;
+  repeated Part parts = 2;
+}
+
+message Instance {
+  string id = 1;
+  string definition_id = 2;
+  repeated double position_cm = 3;
+  optional double yaw_deg = 4;
+}
+
+message InstanceChunk {
+  uint32 major = 1;
+  optional uint32 ordinal = 2;
+  repeated Instance items = 3;
+}
+
+message Block {
+  optional uint64 offset = 1;
+  uint32 length = 2;
+  uint32 count = 3;
+  optional fixed32 crc32 = 4;
+}
+
+message ObjectDirectory {
+  uint32 major = 1;
+  string scene_id = 2;
+  string units = 3;
+  repeated Definition definitions = 4;
+  repeated Block blocks = 5;
+  optional uint32 total = 6;
+  optional bytes inline_block = 7;
+}
+
+// Bindings refer to definition IDs, never to simulation materials or individual instances.
+message Binding {
+  string definition_id = 1;
+  string mesh = 2;
+  repeated double size_cm = 3;
+  Geometry panel = 4;
+  repeated double color = 5;
+}
+message VisualBindings {
+  uint32 major = 1;
+  string scene_id = 2;
+  repeated Binding bindings = 3;
+}
+
+// Coordinates are cm unless the field specifies otherwise. Pair arrays are ordered.
+message Pair { optional double first = 1; optional double second = 2; }
+message Start {
+  optional double x_cm = 1;
+  optional double y_cm = 2;
+  optional double yaw_deg = 3;
+}
+message Spawn {
+  string name = 1;
+  oneof anchor {
+    uint32 guide = 2;
+    Start point = 3;
+  }
+}
+message Profile {
+  optional double min_x_cm = 1;
+  optional double half_width_cm = 2;
+  repeated Pair sections = 3; // end x (cm), grade
+  repeated Pair snow_bands = 4; // start and end (cm)
+  repeated Pair ramps = 5; // approach and lip (cm)
+  repeated Pair straights = 6; // start (cm), grade
+  optional double timed_length_cm = 7;
+  optional double height_cm = 8;
+  optional uint32 surface = 9;
+}
+message World {
+  repeated double fog = 1; // start (cm), density, linear RGB
+  optional string light = 2;
+  optional double altitude_meters = 3;
+  optional double snow_from_y_cm = 4;
+  optional bool route = 5;
+  optional bool tile_materials = 6;
+  repeated Pair ground = 7; // altitude (cm), terrain surface enum
+  repeated Pair stations = 8; // entry and lip (cm)
+  repeated double lane_centers_cm = 9;
+  optional double finish_x_cm = 10;
+  Profile profile = 11;
+  Start start = 12;
+  repeated Spawn spawns = 13;
+}
+message Scene {
+  string id = 1;
+  string level = 2;
+  string mode = 3;
+  optional string variant = 4;
+  World world = 5;
+  optional string field = 6;
+  optional string contact = 7;
+  optional string objects = 8;
+  optional string instances = 9;
+  optional string visuals = 10;
+}
+message Payload {
+  string name = 1;
+  string kind = 2;
+  uint32 major = 3;
+  optional uint64 length = 4;
+  optional fixed32 crc32 = 5;
+}
+message Catalog {
+  uint32 major = 1;
+  string default_scene = 2;
+  repeated Scene scenes = 3;
+  repeated Payload files = 4;
+  bool baking = 5;
+}
+message SceneManifest {
+  bytes catalog = 1;
+  optional fixed32 crc32 = 2;
+}

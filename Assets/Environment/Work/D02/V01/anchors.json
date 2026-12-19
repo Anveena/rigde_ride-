@@ -1,0 +1,38 @@
+{
+  "Flex": {
+    "parent": "SM_D02_Flex_LOD<n>",
+    "axes": "UE cm +X forward +Y right +Z up, GLB (X,Z,Y)/100",
+    "rotationXYZ": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "translation": {
+      "Base": [
+        0,
+        0,
+        0
+      ],
+      "Top": [
+        0,
+        0,
+        146
+      ],
+      "Tie": [
+        0,
+        0,
+        70
+      ],
+      "Foot": [
+        0,
+        0,
+        -32
+      ]
+    }
+  }
+}

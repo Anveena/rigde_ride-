@@ -1,0 +1,6 @@
+outs:
+- md5: b83a90f7f8d6dbbdb097dc310dfa446c.dir
+  size: 5675318
+  nfiles: 23
+  hash: md5
+  path: Bike28

@@ -1,0 +1,5 @@
+root = true
+
+[*.{cpp,h,cs,py,ps1,md,ini,proto,uproject}]
+charset = utf-8
+insert_final_newline = true

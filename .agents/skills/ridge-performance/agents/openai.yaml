@@ -1,0 +1,4 @@
+interface:
+  display_name: "RidgeRide 性能对照"
+  short_description: "复测 RidgeRide 加载、帧时间、固定步、空间索引、百万物件压力和版本回退时使用。"
+  default_prompt: "使用 $ridge-performance 按指定负载核验性能、正确性与相对回退。"

@@ -1,0 +1,39 @@
+{
+  "default": "Alpes",
+  "scenes": [
+    {
+      "id": "Alpes",
+      "level": "/Game/RidgeRide/Maps/Alpes/L_Alpes_Cutbank",
+      "variant": "Cutbank",
+      "mode": "free",
+      "terrain": "Saved/Maps/Alpes/Rush",
+      "contact": "Assets/Maps/Alpes/Terrain/Export/Cutbank.contact",
+      "bake": "layered",
+      "world": "Assets/Maps/Alpes/World.json",
+      "library": "/Game/RidgeRide/Environment",
+      "environment": "Assets/Maps/Alpes/Placement/Environment.json"
+    },
+    {
+      "id": "RideLab",
+      "level": "/Engine/Maps/Entry",
+      "mode": "physics_lab",
+      "world": "Assets/Maps/RideLab/World.json"
+    },
+    {
+      "id": "StylePark",
+      "level": "/Engine/Maps/Entry",
+      "mode": "trick_practice",
+      "terrain": "generated",
+      "bake": "woodland",
+      "world": "Assets/Maps/StylePark/World.json",
+      "library": "/Game/RidgeRide/Environment"
+    },
+    {
+      "id": "CollisionLab",
+      "level": "/Engine/Maps/Entry",
+      "mode": "free",
+      "world": "Assets/Maps/CollisionLab/World.json"
+    }
+  ],
+  "debugSpawn": "Forest"
+}

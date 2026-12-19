@@ -1,0 +1,132 @@
+{
+  "meadow": {
+    "visual": "meadow",
+    "parts": [
+      {
+        "shape": "grass",
+        "role": "volume",
+        "material": "TallGrass"
+      }
+    ]
+  },
+  "brush": {
+    "visual": "brush",
+    "parts": [
+      {
+        "shape": "shrub",
+        "role": "volume",
+        "material": "Brush"
+      }
+    ]
+  },
+  "slab": {
+    "visual": "slab",
+    "parts": [
+      {
+        "shape": "slab",
+        "role": "support",
+        "material": "Granite"
+      }
+    ]
+  },
+  "block": {
+    "visual": "block",
+    "parts": [
+      {
+        "shape": "block",
+        "role": "solid",
+        "material": "Granite"
+      }
+    ]
+  },
+  "spruce": {
+    "visual": "spruce",
+    "parts": [
+      {
+        "shape": "trunk",
+        "role": "solid",
+        "material": "Wood"
+      },
+      {
+        "shape": "crown",
+        "role": "volume",
+        "material": "Brush",
+        "offsetM": [
+          0,
+          0,
+          2.5
+        ]
+      }
+    ]
+  },
+  "rail": {
+    "visual": "rail",
+    "parts": [
+      {
+        "shape": "rail",
+        "role": "solid",
+        "material": "Wood"
+      }
+    ]
+  },
+  "lowShoulder": {
+    "visual": "lowShoulder",
+    "parts": [
+      {
+        "shape": "lowLip",
+        "role": "support",
+        "material": "Earth"
+      }
+    ]
+  },
+  "highShoulder": {
+    "visual": "highShoulder",
+    "parts": [
+      {
+        "shape": "highLip",
+        "role": "support",
+        "material": "Earth"
+      }
+    ]
+  },
+  "overpass": {
+    "visual": "overpass",
+    "parts": [
+      {
+        "shape": "deck",
+        "role": "support",
+        "material": "Wood"
+      },
+      {
+        "shape": "beam",
+        "role": "solid",
+        "material": "Wood",
+        "offsetM": [
+          0,
+          0,
+          3.32
+        ]
+      },
+      {
+        "shape": "pier",
+        "role": "solid",
+        "material": "Wood",
+        "offsetM": [
+          -10.5,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": "pier",
+        "role": "solid",
+        "material": "Wood",
+        "offsetM": [
+          10.5,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

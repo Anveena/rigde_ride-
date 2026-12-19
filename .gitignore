@@ -1,0 +1,72 @@
+# Workstations, coordination and private files
+/.idea/
+/.vs/
+/.vscode/
+/.llm/
+/.user/
+/code.lock
+/code.lock.*.tmp
+/Research/
+/Content/Developers/
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+*.key
+*.pfx
+*.p12
+*.iso
+.DS_Store
+Thumbs.db
+
+# Unreal, build output and Python caches
+/Binaries/
+/Build/*/FileOpenOrder/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/
+*.sln
+*.suo
+*.VC.db
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.venv/
+
+# DVC runtime and private remote settings
+/.dvc/cache
+/.dvc/tmp
+/.dvc/config.local
+
+# Assets are private by default. Keep text sources and DVC pointers in Git.
+/Assets/**
+!/Assets/**/
+!/Assets/**/*.json
+!/Assets/**/*.csv
+!/Assets/**/*.md
+!/Assets/**/*.dvc
+/Assets/**/Export
+/Assets/Vehicles/**/Textures
+/Assets/Maps/**/Textures
+/Assets/Audio/Music
+
+# Unreal packages grouped by item or shared library
+# Use ?* at item boundaries. A bare * can match the parent with its trailing
+# separator in DVC on Windows, hiding every .dvc pointer in that directory.
+/Content/RidgeRide/**
+!/Content/RidgeRide/**/
+/Content/RidgeRide/Characters/?*
+/Content/RidgeRide/Vehicles/*/?*
+/Content/RidgeRide/Environment/Field/?*
+/Content/RidgeRide/Environment/Materials
+/Content/RidgeRide/Maps/?*
+/Content/RidgeRide/UI
+!/Content/RidgeRide/**/*.dvc
+
+# UI concept art
+/Docs/Game/GameUI/Art
+/Docs/Game/GameUI/Compare.jpg

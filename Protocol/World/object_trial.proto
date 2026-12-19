@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package ridge.trial;
+option optimize_for = LITE_RUNTIME;
+
+// Development comparison only. Geometry is world-space in Expanded and local in Definition.
+message Geometry {
+  repeated double xyz_cm = 1;
+  repeated uint32 indices = 2;
+}
+
+message Body {
+  string id = 1;
+  string role = 2;
+  string material_id = 3;
+  Geometry geometry = 4;
+}
+
+message Visual {
+  string id = 1;
+  string mesh = 2;
+  repeated double size_cm = 3;
+  repeated double origin_cm = 4;
+  optional double yaw_deg = 5;
+  Geometry panel = 6;
+  repeated double color = 7;
+}
+
+message Expanded {
+  uint32 major = 1;
+  repeated Body bodies = 2;
+  repeated Visual visuals = 3;
+}
+
+message Definition {
+  string id = 1;
+  repeated Body parts = 2;
+  repeated Visual visuals = 3;
+}
+
+message Instance {
+  string id = 1;
+  string definition_id = 2;
+  repeated double position_cm = 3;
+  optional double yaw_deg = 4;
+}
+
+message InstanceChunk {
+  uint32 major = 1;
+  optional uint32 ordinal = 2;
+  repeated Instance items = 3;
+}
+
+// Offsets are from byte zero of the companion payload. Each instance has one owner.
+message Block {
+  optional uint64 offset = 1;
+  uint32 length = 2;
+  uint32 count = 3;
+  fixed32 crc32 = 4;
+}
+
+message Directory {
+  uint32 major = 1;
+  string units = 2;
+  repeated Definition definitions = 3;
+  repeated Block blocks = 4;
+  optional uint32 total = 5;
+  // A single small block can travel in this directory. Offsets are then relative to this field.
+  optional bytes inline_block = 6;
+}

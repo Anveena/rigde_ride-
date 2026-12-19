@@ -1,0 +1,7 @@
+Language: Cpp
+BasedOnStyle: Google
+IndentWidth: 8
+ColumnLimit: 120
+UseTab: Always
+PointerAlignment: Left
+DerivePointerAlignment: false

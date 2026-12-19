@@ -1,0 +1,41 @@
+{
+  "Loam": {
+    "parent": "SM_A02_Loam_LOD<n>",
+    "axes": "UE cm +X forward +Y right +Z up, GLB (X,Z,Y)/100",
+    "rotationXYZ": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "translation": {
+      "Base": [
+        0,
+        0,
+        0
+      ],
+      "Top": [
+        0,
+        0,
+        245
+      ],
+      "LogGround": [
+        44.998424480077944,
+        0.37655585338977104,
+        1.360000000000582
+      ],
+      "LogCenter": [
+        44.998424480077944,
+        0.37655585338977104,
+        38.36000000000058
+      ]
+    },
+    "pair": "L272",
+    "feature": 271,
+    "logYawRelativeDeg": 0.019
+  }
+}

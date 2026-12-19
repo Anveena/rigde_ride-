@@ -1,0 +1,264 @@
+{
+  "slots": {
+    "verge.shaleChip": {
+      "role": "shaleChip",
+      "cullCm": 10800,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "verge.vergeStone": {
+      "role": "vergeStone",
+      "cullCm": 11700,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "verge.meadowFlower": {
+      "role": "meadowFlower",
+      "cullCm": 9300,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "verge.fern": {
+      "role": "fern",
+      "cullCm": 11200,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "verge.underbrush": {
+      "role": "underbrush",
+      "cullCm": 12300,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "verge.meadowGrass": {
+      "role": "meadowGrass",
+      "cullCm": 10500,
+      "shadow": false,
+      "contact": "visual"
+    },
+    "verge.edgeShrub": {
+      "role": "edgeShrub",
+      "cullCm": 14300,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "verge.litter": {
+      "role": "litter",
+      "cullCm": 8100,
+      "shadow": false,
+      "contact": "visual"
+    },
+    "landscape.chalet": {
+      "role": "chalet",
+      "cullCm": 145000,
+      "shadow": true,
+      "contact": "building"
+    },
+    "landscape.fence": {
+      "role": "fence",
+      "cullCm": 19000,
+      "shadow": true,
+      "contact": "fence"
+    },
+    "landscape.streetLight": {
+      "role": "streetLight",
+      "cullCm": 29000,
+      "shadow": true,
+      "contact": "lamp"
+    },
+    "landscape.crag": {
+      "role": "crag",
+      "cullCm": 68000,
+      "shadow": true,
+      "contact": "outcrop"
+    },
+    "landscape.liftTower": {
+      "role": "liftTower",
+      "cullCm": 150000,
+      "shadow": true,
+      "contact": "tower"
+    },
+    "landscape.gondola": {
+      "role": "gondola",
+      "cullCm": 150000,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "landscape.fallenLog": {
+      "role": "fallenLog",
+      "cullCm": 26000,
+      "shadow": true,
+      "contact": "trail-log"
+    },
+    "landscape.spruce": {
+      "role": "spruce",
+      "cullCm": 46000,
+      "shadow": true,
+      "contact": "tree"
+    },
+    "landscape.fir": {
+      "role": "fir",
+      "cullCm": 53000,
+      "shadow": true,
+      "contact": "tree"
+    },
+    "landscape.birch": {
+      "role": "birch",
+      "cullCm": 50000,
+      "shadow": true,
+      "contact": "tree"
+    },
+    "landscape.lodge": {
+      "role": "lodge",
+      "cullCm": 145000,
+      "shadow": true,
+      "contact": "building"
+    },
+    "landscape.cottage": {
+      "role": "cottage",
+      "cullCm": 145000,
+      "shadow": true,
+      "contact": "building"
+    },
+    "landscape.highCanopy": {
+      "role": "highCanopy",
+      "cullCm": 44000,
+      "shadow": true,
+      "contact": "tree"
+    },
+    "landscape.beech": {
+      "role": "beech",
+      "cullCm": 41000,
+      "shadow": true,
+      "contact": "tree"
+    },
+    "landscape.roadRail": {
+      "role": "roadRail",
+      "cullCm": 20000,
+      "shadow": true,
+      "contact": "rail"
+    },
+    "landscape.waymark": {
+      "role": "waymark",
+      "cullCm": 24000,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "landscape.flexPole": {
+      "role": "flexPole",
+      "cullCm": 23000,
+      "shadow": true,
+      "contact": "marker"
+    },
+    "trail.fence": {
+      "role": "fence",
+      "cullCm": 21000,
+      "shadow": true,
+      "contact": "fence"
+    },
+    "trail.shaleChip": {
+      "role": "shaleChip",
+      "cullCm": 10000,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "trail.litter": {
+      "role": "litter",
+      "cullCm": 8200,
+      "shadow": false,
+      "contact": "visual"
+    },
+    "trail.fern": {
+      "role": "fern",
+      "cullCm": 10800,
+      "shadow": true,
+      "contact": "visual"
+    },
+    "trail.rockObstacle": {
+      "role": "rockObstacle",
+      "cullCm": 33000,
+      "shadow": true,
+      "contact": "trail-rock"
+    },
+    "trail.fallenLog": {
+      "role": "fallenLog",
+      "cullCm": 35000,
+      "shadow": true,
+      "contact": "trail-log"
+    },
+    "trail.rootPlate": {
+      "role": "rootPlate",
+      "cullCm": 35000,
+      "shadow": true,
+      "contact": "trail-root"
+    },
+    "trail.iceShelf": {
+      "role": "iceShelf",
+      "cullCm": 39000,
+      "shadow": true,
+      "contact": "trail-ice"
+    },
+    "trail.iceFin": {
+      "role": "iceFin",
+      "cullCm": 48000,
+      "shadow": true,
+      "contact": "trail-fin"
+    },
+    "trail.raceTape": {
+      "role": "raceTape",
+      "cullCm": 39000,
+      "shadow": false,
+      "contact": "trail-tape"
+    },
+    "trail.flexPole": {
+      "role": "flexPole",
+      "cullCm": 39000,
+      "shadow": true,
+      "contact": "marker"
+    },
+    "glacierPeak": {
+      "role": "glacierPeak",
+      "cullCm": 2800000,
+      "shadow": false,
+      "contact": "visual"
+    },
+    "cliffPeak": {
+      "role": "cliffPeak",
+      "cullCm": 2800000,
+      "shadow": false,
+      "contact": "visual"
+    },
+    "spur": {
+      "role": "spur",
+      "cullCm": 2800000,
+      "shadow": false,
+      "contact": "visual"
+    },
+    "snowRidge": {
+      "role": "snowRidge",
+      "cullCm": 2800000,
+      "shadow": false,
+      "contact": "visual"
+    },
+    "rockBench": {
+      "role": "rockBench",
+      "cullCm": 2800000,
+      "shadow": false,
+      "contact": "visual"
+    }
+  },
+  "canopy": {
+    "lowBandCm": 10000,
+    "shadeLimitCm": -28300,
+    "coolSlopeCm": [
+      -71300,
+      -59100
+    ],
+    "broadleafChoice": [
+      0.07,
+      0.89
+    ],
+    "firShare": 0.79,
+    "birchShare": 0.61
+  }
+}

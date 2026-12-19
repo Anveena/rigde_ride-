@@ -1,0 +1,8 @@
+RidgeEvent P1 #122 @ 17.10 0.00 0.00m Grass01 TallGrass Volume
+RidgeEvent P1 #136 @ 19.19 0.00 0.00m Grass11 TallGrass Volume
+RidgeEvent P1 #144 @ 20.33 0.00 0.00m Grass21 TallGrass Volume
+RidgeEvent P1 #152 @ 21.45 0.00 0.00m Grass31 TallGrass Volume
+RidgeEvent P1 #160 @ 22.54 0.00 0.00m Grass41 TallGrass Volume
+RidgeEvent P1 #169 @ 23.73 0.00 0.00m Grass51 TallGrass Volume
+RidgeEvent P1 #300 @ 42.16 0.00 0.04m input vz 0.0 > 5.2 m/s
+RidgeEvent P1 #429 @ 61.96 0.00 0.00m landing

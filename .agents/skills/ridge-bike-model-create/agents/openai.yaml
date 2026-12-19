@@ -1,0 +1,4 @@
+interface:
+  display_name: "自行车模型创建技巧"
+  short_description: "按实车参考制作山地车，处理车架曲面、活动装配、真实漆面和贴花"
+  default_prompt: "使用 $ridge-bike-model-create 按参考制作或优化自行车模型，回读导出文件并检查本次改动。"

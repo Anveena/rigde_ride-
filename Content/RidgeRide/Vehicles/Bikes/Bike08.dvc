@@ -1,0 +1,6 @@
+outs:
+- md5: 5e6c43367cc92bdc341980a53106c073.dir
+  size: 5846977
+  nfiles: 20
+  hash: md5
+  path: Bike08

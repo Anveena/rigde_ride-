@@ -1,0 +1,11 @@
+Motion from X=1500.000 Y=0.000 Z=0.000 at 1500.0 -> X=2579.536 Y=0.000 Z=0.000 speed 1102.6 contact Volume crash 0
+Motion from X=1500.000 Y=550.000 Z=0.000 at 1500.0 -> X=2713.439 Y=550.000 Z=0.000 speed 1414.4 contact None crash 0
+Motion from X=7200.000 Y=0.000 Z=0.000 at 1500.0 -> X=7845.219 Y=0.000 Z=0.000 speed 994.4 contact Volume crash 0
+Motion from X=4350.000 Y=0.000 Z=0.000 at 900.0 -> X=5143.421 Y=0.000 Z=0.000 speed 842.8 contact support crash 0
+Motion from X=9800.000 Y=0.000 Z=0.000 at 1450.0 -> X=10234.450 Y=0.000 Z=0.000 speed 0.0 contact Front crash 37
+Motion from X=10150.000 Y=0.000 Z=0.000 at 240.0 -> X=10232.311 Y=0.000 Z=3.286 speed 0.0 contact Front crash 0
+Motion from X=1700.000 Y=-1100.000 Z=0.000 at 1500.0 -> X=2084.450 Y=-1100.000 Z=0.000 speed 0.0 contact Front crash 32
+Motion from X=17400.000 Y=-1600.000 Z=0.000 at 1300.0 -> X=17400.000 Y=549.448 Z=0.000 speed 1161.0 contact None crash 0
+Motion from X=14400.000 Y=0.000 Z=0.000 at 1650.0 -> X=16685.079 Y=0.000 Z=389.278 speed 1137.2 contact support crash 0
+Motion from X=1850.000 Y=1100.000 Z=0.000 at 1600.0 -> X=2106.450 Y=1100.000 Z=0.000 speed 0.0 contact nose crash 20
+Motion from X=1850.000 Y=1100.000 Z=0.000 at 1600.0 -> X=2097.450 Y=1100.000 Z=0.000 speed 0.0 contact nose crash 19

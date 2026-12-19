@@ -1,0 +1,17 @@
+{
+  "Edge": {
+    "parent": "SM_N32_Edge_LOD<n>",
+    "axes": "UE cm +X forward +Y right +Z up, GLB (X,Z,Y)/100",
+    "rotationXYZ": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "translation": {}
+  }
+}

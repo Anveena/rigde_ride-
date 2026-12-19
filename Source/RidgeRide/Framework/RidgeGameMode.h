@@ -1,0 +1,82 @@
+#pragma once
+
+#include "GameFramework/GameModeBase.h"
+#include "Simulation/Bike/BikeInteractions.h"
+#include "Gameplay/Training/RidePractice.h"
+#include "Debug/RideTrace.h"
+#include "RideClock.h"
+#include "Gameplay/Training/PracticeLayout.h"
+#include "RidgeGameMode.generated.h"
+
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMesh;
+class ARidgeBike;
+
+UCLASS()
+class ARidgeGameMode : public AGameModeBase
+{
+    GENERATED_BODY()
+
+public:
+    ARidgeGameMode();
+    virtual void StartPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void RestartPlayer(AController* NewPlayer) override;
+    void BeginRidePrototype();
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    void SaveTraces(const TCHAR* Reason);
+    const FRideTrace* Trace(int32 Seat) const { return Traces.IsValidIndex(Seat) ? &Traces[Seat] : nullptr; }
+    void DebugClock(const FKey& Key);
+    double InputTime(double RealTime) const { return Clock.InputTime(RealTime); }
+    double DebugRate() const { return Clock.PlaybackRate(); }
+    bool ShowDebug = false;
+    int32 DebugPage = 0;
+    int32 ContactView=0, InspectionIndex=INDEX_NONE;
+    void InspectObjects(const FKey& Key);
+    TArray<TWeakObjectPtr<AActor>> ObjectActors;
+    void LabKey(const FKey& Key);
+    const RidePractice::FSetup& GetLab() const { return Lab; }
+    void CycleContactPractice(bool bRange = false);
+    void CycleRecoveryPractice();
+    void CycleImpactPractice();
+    void CycleStylePractice();
+    void CuePracticePartner(double Time);
+    RidePractice::ELayout GetPracticeMode() const { return PracticeMode; }
+    double GetPresentationAlpha() const { return Clock.Blend(); }
+    bool IsThreatened(const ARidgeBike* Target) const;
+#if WITH_DEV_AUTOMATION_TESTS
+    bool bMeasureRideSteps = false;
+    uint64 MeasuredCycles = 0;
+    uint64 MeasuredSteps = 0;
+#endif
+
+private:
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> TrainingLaneMaterial;
+    TArray<FRideTrace> Traces;
+    RidePractice::ELayout PracticeMode = RidePractice::ELayout::Free;
+    RidePractice::FSetup Lab;
+    TArray<TWeakObjectPtr<ARidgeBike>> Partners;
+    TArray<TWeakObjectPtr<AActor>> PracticeTree;
+    bool bInspecting=false;
+    int32 FirstPracticeBranch = INDEX_NONE;
+    TArray<FRideCapsule> Branches;
+    void SetPractice(RidePractice::ELayout Layout);
+    void BuildScene(UWorld& World);
+    void AddPracticeTree(const FVector& Base);
+
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> BlockMesh;
+
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> BlockMaterial;
+
+    TArray<TWeakObjectPtr<ARidgeBike>> Riders;
+    FRideClock Clock{FBikeSimulation::Step};
+    void CyclePractice(RidePractice::EGroup Group);
+    void ClearPracticeActors();
+    void SpawnPracticePartners(int32 Count);
+    void PlacePracticeRiders(const RidePractice::FLayout& Drill);
+    void AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bikes, TArray<FRideCapsule>& Nearby);
+};

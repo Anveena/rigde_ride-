@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ridge Ride 双板创建"
+  short_description: "按原厂参考制作双板板型、涂装和固定器，导出并复查装配与细节"
+  default_prompt: "使用 $ridge-ski-model-create 按 Research 资料重建指定双板，导出 Blender 源文件和 GLB 并验收。"

@@ -1,0 +1,5 @@
+* text=auto
+*.uasset -text
+*.umap -text
+*.glb -text
+*.blend -text

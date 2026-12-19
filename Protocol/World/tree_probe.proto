@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package ridge.probe;
+
+// Throwaway interoperability fixture. Not a runtime scene or object contract.
+option optimize_for = LITE_RUNTIME;
+
+message TreeProbe {
+  uint32 schema_major = 1;
+  string definition_id = 2;
+  repeated Placement placements = 3;
+  reserved 4;
+  reserved "legacy_name";
+}
+
+message Placement {
+  string instance_id = 1;
+  string definition_id = 2;
+  double x_m = 3;
+  double y_m = 4;
+  double z_m = 5;
+  optional double yaw_deg = 6;
+}

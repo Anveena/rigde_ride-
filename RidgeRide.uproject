@@ -1,0 +1,14 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Original split-screen downhill cycling prototype.",
+    "Modules": [
+        { "Name": "RidgeRide", "Type": "Runtime", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "GameInputWindows", "Enabled": true, "PlatformAllowList": [ "Win64" ] },
+        { "Name": "EnhancedInput", "Enabled": true },
+        { "Name": "ProceduralMeshComponent", "Enabled": true }
+    ]
+}

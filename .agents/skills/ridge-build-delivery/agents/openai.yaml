@@ -1,0 +1,4 @@
+interface:
+  display_name: "RidgeRide 构建与交付"
+  short_description: "为 RidgeRide 编译、Cook、组装完整包、轮转构建或交付独立试玩副本时使用。"
+  default_prompt: "使用 $ridge-build-delivery 核对本次构建目标、产物和独立交付验证结果。"

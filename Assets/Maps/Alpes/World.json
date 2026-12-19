@@ -1,0 +1,49 @@
+{
+  "route": true,
+  "altitudeMeters": 2000,
+  "spawns": {
+    "Glacier": {
+      "guide": 0
+    },
+    "Forest": {
+      "guide": 1542
+    },
+    "Wild": {
+      "xCm": 399413,
+      "yCm": -199990,
+      "yaw": -63
+    },
+    "Scree": {
+      "guide": 946
+    },
+    "Meadow": {
+      "guide": 1351
+    },
+    "Village": {
+      "guide": 1395
+    }
+  },
+  "tileMaterials": true,
+  "groundByHeightCm": [
+    [
+      "Grass",
+      -600000
+    ],
+    [
+      "Scree",
+      27000
+    ],
+    [
+      "Powder",
+      84500
+    ]
+  ],
+  "light": "daylight",
+  "fog": [
+    48000,
+    0.00024,
+    0.26,
+    0.38,
+    0.59
+  ]
+}

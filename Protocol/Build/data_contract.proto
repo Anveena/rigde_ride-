@@ -1,0 +1,17 @@
+syntax = "proto3";
+package ridge.build;
+
+// Created after Cook. Only the offline data updater consumes this message.
+message DataContract {
+  uint32 major = 1;
+  string engine = 2;
+  string compiler = 3;
+  string python_runtime = 4;
+  bytes schema_sha256 = 5;
+  bytes source_sha256 = 6;
+  bytes cook_settings_sha256 = 7;
+  map<string, bytes> cooked_packages = 8;
+  map<string, bytes> runtime_files = 9;
+  string base_version = 10;
+  bytes shared_sources_sha256 = 11;
+}

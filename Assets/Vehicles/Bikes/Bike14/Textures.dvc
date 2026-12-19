@@ -1,0 +1,6 @@
+outs:
+- md5: 2b38d0471fb1dd82217c042726f8ed22.dir
+  size: 788233
+  nfiles: 2
+  hash: md5
+  path: Textures

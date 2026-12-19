@@ -1,0 +1,191 @@
+[
+  {
+    "asset": "baseline",
+    "view": "front",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3312,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "baseline",
+    "view": "left-quarter",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.303,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "baseline",
+    "view": "left-profile",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.1975,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "baseline",
+    "view": "rear",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3377,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "baseline",
+    "view": "right-profile",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2114,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "baseline",
+    "view": "right-quarter",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2656,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "baseline",
+    "view": "high-angle",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3329,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "rider11",
+    "view": "front",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3312,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "rider11",
+    "view": "left-quarter",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3038,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "rider11",
+    "view": "left-profile",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2001,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "rider11",
+    "view": "rear",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3377,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "rider11",
+    "view": "right-profile",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2083,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "rider11",
+    "view": "right-quarter",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2648,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "rider11",
+    "view": "high-angle",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3338,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "fit",
+    "view": "front",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2847,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "fit",
+    "view": "left-quarter",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2626,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "fit",
+    "view": "left-profile",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.1745,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "fit",
+    "view": "rear",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2895,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "fit",
+    "view": "right-profile",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.1832,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "fit",
+    "view": "right-quarter",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.2305,
+    "near_black": false,
+    "touches_top_center": false
+  },
+  {
+    "asset": "fit",
+    "view": "high-angle",
+    "width": 2160,
+    "height": 2160,
+    "subject_coverage": 0.3003,
+    "near_black": false,
+    "touches_top_center": false
+  }
+]

@@ -1,0 +1,89 @@
+{
+  "SM_D02_Flex_LOD0.glb": {
+    "sha256": "9b2968822dcf3ce383a76adf7f74e6db6668931bfe7538fe6a1164bd0a55dd63",
+    "triangles": 576,
+    "slots": 1,
+    "textures": {
+      "Marker_BaseColor": [
+        1024,
+        1024
+      ],
+      "Marker_Normal": [
+        1024,
+        1024
+      ],
+      "Marker_ORM": [
+        1024,
+        1024
+      ]
+    },
+    "min_cm": [
+      -6.5,
+      -6.40125036239624,
+      -32.0
+    ],
+    "max_cm": [
+      6.5,
+      6.40125036239624,
+      146.0
+    ]
+  },
+  "SM_D02_Flex_LOD1.glb": {
+    "sha256": "4ede998b89e2ae3bb84de10fe6c386391dc7c5171bfa4e992b08f582ebde3370",
+    "triangles": 198,
+    "slots": 1,
+    "textures": {
+      "Marker_BaseColor": [
+        1024,
+        1024
+      ],
+      "Marker_Normal": [
+        1024,
+        1024
+      ],
+      "Marker_ORM": [
+        1024,
+        1024
+      ]
+    },
+    "min_cm": [
+      -6.236704349517822,
+      -6.433839321136475,
+      -32.0
+    ],
+    "max_cm": [
+      6.5,
+      6.433839321136475,
+      146.0
+    ]
+  },
+  "SM_D02_Flex_LOD2.glb": {
+    "sha256": "d0d0bcbf0dd0f2abb50024249bf052fc46a39b12e281151535780ec9846ab418",
+    "triangles": 48,
+    "slots": 1,
+    "textures": {
+      "Marker_BaseColor": [
+        1024,
+        1024
+      ],
+      "Marker_Normal": [
+        1024,
+        1024
+      ],
+      "Marker_ORM": [
+        1024,
+        1024
+      ]
+    },
+    "min_cm": [
+      -6.5,
+      -5.629165172576904,
+      -32.0
+    ],
+    "max_cm": [
+      6.5,
+      5.629165172576904,
+      146.0
+    ]
+  }
+}

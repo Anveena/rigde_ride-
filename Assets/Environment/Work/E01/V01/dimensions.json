@@ -1,0 +1,118 @@
+{
+  "SM_E01_Packed_LOD0.glb": {
+    "sha256": "14a5dd4d6b6a696bc3fce9c04912e4eb9b38aba52ebdb31d18db75cf5cff9745",
+    "triangles": 2,
+    "slots": 1,
+    "textures": {
+      "Packed_BaseColor": [
+        2048,
+        2048
+      ],
+      "Packed_Normal": [
+        2048,
+        2048
+      ],
+      "Packed_ORM": [
+        2048,
+        2048
+      ]
+    },
+    "min_cm": [
+      -200.0,
+      -200.0,
+      0.0
+    ],
+    "max_cm": [
+      200.0,
+      200.0,
+      0.0
+    ]
+  },
+  "SM_E01_Powder_LOD0.glb": {
+    "sha256": "b3b58c555f81d24fbc7d2104a46d4f6fb0d0231b3831557f64744860e6cc7c81",
+    "triangles": 2,
+    "slots": 1,
+    "textures": {
+      "Powder_BaseColor": [
+        2048,
+        2048
+      ],
+      "Powder_Normal": [
+        2048,
+        2048
+      ],
+      "Powder_ORM": [
+        2048,
+        2048
+      ]
+    },
+    "min_cm": [
+      -200.0,
+      -200.0,
+      0.0
+    ],
+    "max_cm": [
+      200.0,
+      200.0,
+      0.0
+    ]
+  },
+  "SM_E01_Groom_LOD0.glb": {
+    "sha256": "5c65c21b2c1fe569a635f11b611e7b7146b7115cf2bd032b264ec431de43521f",
+    "triangles": 2,
+    "slots": 1,
+    "textures": {
+      "Groom_BaseColor": [
+        2048,
+        2048
+      ],
+      "Groom_Normal": [
+        2048,
+        2048
+      ],
+      "Groom_ORM": [
+        2048,
+        2048
+      ]
+    },
+    "min_cm": [
+      -50.0,
+      -200.0,
+      0.0
+    ],
+    "max_cm": [
+      50.0,
+      200.0,
+      0.0
+    ]
+  },
+  "SM_E01_Rut_LOD0.glb": {
+    "sha256": "3c8677022a93a5a828ce1cbc0bf2a4fb3d7341826a47ac44211a34a5ac53ec39",
+    "triangles": 2,
+    "slots": 1,
+    "textures": {
+      "Rut_BaseColor": [
+        2048,
+        2048
+      ],
+      "Rut_Normal": [
+        2048,
+        2048
+      ],
+      "Rut_ORM": [
+        2048,
+        2048
+      ]
+    },
+    "min_cm": [
+      -50.0,
+      -200.0,
+      0.0
+    ],
+    "max_cm": [
+      50.0,
+      200.0,
+      0.0
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "RidgeRide 玩法与问题复现"
+  short_description: "验证 RidgeRide 菜单、设备、双人分屏、跨地图操控、异常回放、花式、对抗与赛事时使用。"
+  default_prompt: "使用 $ridge-playtest 选择受影响的回归用例并记录首个偏差。"

@@ -1,0 +1,101 @@
+{
+  "Tape": {
+    "mode": "slow",
+    "radiusCm": 22,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": true,
+    "retention": 0.39
+  },
+  "Crate": {
+    "mode": "strike",
+    "radiusCm": 65,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "Rock": {
+    "mode": "strike",
+    "radiusCm": 65,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "Boulder": {
+    "mode": "post",
+    "radiusCm": 84,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "Log": {
+    "mode": "strike",
+    "radiusCm": 15,
+    "heightScale": 0.5,
+    "taper": 0.27,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "Stump": {
+    "mode": "post",
+    "radiusCm": 49,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "RootBall": {
+    "mode": "post",
+    "radiusCm": 94,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "Root": {
+    "mode": "slow",
+    "radiusCm": 34,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.77
+  },
+  "Ice": {
+    "mode": "strike",
+    "radiusCm": 65,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "IceFin": {
+    "mode": "post",
+    "radiusCm": 84,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 1,
+    "continuous": false,
+    "retention": 0.46
+  },
+  "Fence": {
+    "mode": "post",
+    "radiusCm": 26,
+    "heightScale": 0,
+    "taper": 0,
+    "posts": 5,
+    "continuous": false,
+    "retention": 0.46
+  }
+}

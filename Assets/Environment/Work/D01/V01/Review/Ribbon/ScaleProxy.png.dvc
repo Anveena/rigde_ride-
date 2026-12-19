@@ -1,0 +1,5 @@
+outs:
+- md5: e29473e6685e9c2a23dcd3e1c39f5675
+  size: 32936
+  hash: md5
+  path: ScaleProxy.png

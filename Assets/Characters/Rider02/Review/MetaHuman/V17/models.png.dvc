@@ -1,0 +1,5 @@
+outs:
+- md5: ba6c36a37ffd0462e0556644df317b52
+  size: 730403
+  hash: md5
+  path: models.png

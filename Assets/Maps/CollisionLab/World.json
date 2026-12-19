@@ -1,0 +1,82 @@
+{
+  "fog": [
+    6000,
+    0.012,
+    0.59,
+    0.69,
+    0.8
+  ],
+  "profile": {
+    "minX": -1200,
+    "halfWidth": 4200,
+    "endX": 29000,
+    "approach": [
+      [
+        800,
+        0
+      ]
+    ],
+    "ramps": [],
+    "straights": [
+      [
+        1400,
+        0
+      ]
+    ],
+    "timedLength": 26000,
+    "snowBands": []
+  },
+  "spawns": {
+    "Grass": {
+      "xCm": 0,
+      "yCm": 0,
+      "yaw": 0
+    },
+    "Stone": {
+      "xCm": 2800,
+      "yCm": 0,
+      "yaw": 0
+    },
+    "Shrub": {
+      "xCm": 5600,
+      "yCm": 0,
+      "yaw": 0
+    },
+    "Boulder": {
+      "xCm": 8500,
+      "yCm": 0,
+      "yaw": 0
+    },
+    "Tree": {
+      "xCm": 0,
+      "yCm": -1100,
+      "yaw": 0
+    },
+    "Barrier": {
+      "xCm": 0,
+      "yCm": 1100,
+      "yaw": 0
+    },
+    "LowEdge": {
+      "xCm": 0,
+      "yCm": -2200,
+      "yaw": 0
+    },
+    "HighEdge": {
+      "xCm": 0,
+      "yCm": 2200,
+      "yaw": 0
+    },
+    "Bridge": {
+      "xCm": 12600,
+      "yCm": 0,
+      "yaw": 0
+    },
+    "Underpass": {
+      "xCm": 17400,
+      "yCm": -2500,
+      "yaw": 90
+    }
+  },
+  "objects": "Placement/Objects.json"
+}

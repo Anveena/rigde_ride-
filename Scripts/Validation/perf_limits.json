@@ -1,0 +1,18 @@
+{
+  "version": "G12.4",
+  "period_ms": 100,
+  "idle_ms": 1500,
+  "cooldown_ms": 1000,
+  "timeout_s": 30,
+  "mutex_timeout_s": 5,
+  "max_retries": 2,
+  "max_gap_ms": 180,
+  "max_skew_ms": 25,
+  "max_clock_error_ms": 15,
+  "burst_ms": 180,
+  "sustained_ms": 500,
+  "cpu_pct_one_core": [150, 80, 65],
+  "cpu_total_pct_one_core": [350, 220, 170],
+  "gpu_engine_pct": [50, 20, 20],
+  "budget": {"collector_core_pct": 5, "p95_ms": 10, "relative": 0.05, "ready_ms": 50, "frame_ms": 0.30, "step_us": 2}
+}

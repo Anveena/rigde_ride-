@@ -1,0 +1,17 @@
+# Exclude generated and private trees from DVC traversal.
+**/__pycache__/
+**/.ruff_cache/
+**/.pytest_cache/
+**/.venv/
+/Binaries/
+/Build/*/FileOpenOrder/
+/Content/Developers/
+/DerivedDataCache/
+/Intermediate/
+/Research/
+/Saved/
+/.llm/
+/.user/
+/.vs/
+/.vscode/
+/.idea/

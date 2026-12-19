@@ -1,0 +1,47 @@
+{
+  "studio": "/Game/CharacterReview/ReviewStudio",
+  "image_size": 2160,
+  "landmark_count": 93,
+  "displacement_limits_mm": {"nose_tip": 0.5, "eyelids": 0.5, "mouth_region": 0.5},
+  "regions": {
+    "forehead_center": [7],
+    "forehead_sides": [0, 10, 26, 27],
+    "brow_and_glabella": [24, 59, 77],
+    "nose_tip": [64],
+    "eyelids": [19, 33, 35, 36, 37, 51, 52, 53],
+    "mouth_region": [4, 9, 16, 31, 47, 49, 50]
+  },
+  "assets": [
+    {
+      "label": "v2",
+      "asset": "/Game/CharacterReview/BruniHeadStudyV2"
+    },
+    {
+      "label": "v3-sculpt",
+      "asset": "/Game/CharacterReview/BruniHeadStudyV3",
+      "derive_from": "/Game/CharacterReview/BruniHeadStudyV2",
+      "control_deltas_cm": {
+        "7": [0, -0.36, 0],
+        "59": [0, -0.24, 0],
+        "24": [0, -0.19, 0],
+        "77": [0, -0.19, 0],
+        "10": [0, -0.18, 0],
+        "26": [0, -0.18, 0],
+        "0": [0, -0.09, 0],
+        "27": [0, -0.09, 0]
+      }
+    },
+    {
+      "label": "v3-hair",
+      "asset": "/Game/CharacterReview/BruniHeadStudyV3Hair",
+      "derive_from": "/Game/CharacterReview/BruniHeadStudyV3",
+      "hair": "/MetaHumanCharacter/Optional/Grooms/Bindings/Hair/WI_Hair_S_SideSweptFringe"
+    },
+    {
+      "label": "v3-casual",
+      "asset": "/Game/CharacterReview/BruniHeadStudyV3Casual",
+      "derive_from": "/Game/CharacterReview/BruniHeadStudyV3",
+      "hair": "/MetaHumanCharacter/Optional/Grooms/Bindings/Hair/WI_Hair_S_Casual"
+    }
+  ]
+}

@@ -1,0 +1,262 @@
+[
+  {
+    "id": "Grass00",
+    "object": "meadow",
+    "positionM": [
+      18.0,
+      -1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass01",
+    "object": "meadow",
+    "positionM": [
+      18.0,
+      0.0,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass02",
+    "object": "meadow",
+    "positionM": [
+      18.0,
+      1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass10",
+    "object": "meadow",
+    "positionM": [
+      19.15,
+      -1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass11",
+    "object": "meadow",
+    "positionM": [
+      19.15,
+      0.0,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass12",
+    "object": "meadow",
+    "positionM": [
+      19.15,
+      1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass20",
+    "object": "meadow",
+    "positionM": [
+      20.3,
+      -1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass21",
+    "object": "meadow",
+    "positionM": [
+      20.3,
+      0.0,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass22",
+    "object": "meadow",
+    "positionM": [
+      20.3,
+      1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass30",
+    "object": "meadow",
+    "positionM": [
+      21.45,
+      -1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass31",
+    "object": "meadow",
+    "positionM": [
+      21.45,
+      0.0,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass32",
+    "object": "meadow",
+    "positionM": [
+      21.45,
+      1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass40",
+    "object": "meadow",
+    "positionM": [
+      22.6,
+      -1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass41",
+    "object": "meadow",
+    "positionM": [
+      22.6,
+      0.0,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass42",
+    "object": "meadow",
+    "positionM": [
+      22.6,
+      1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass50",
+    "object": "meadow",
+    "positionM": [
+      23.75,
+      -1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass51",
+    "object": "meadow",
+    "positionM": [
+      23.75,
+      0.0,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Grass52",
+    "object": "meadow",
+    "positionM": [
+      23.75,
+      1.45,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Stone",
+    "object": "slab",
+    "positionM": [
+      47,
+      0,
+      0
+    ],
+    "yaw": 0
+  },
+  {
+    "id": "Shrub",
+    "object": "brush",
+    "positionM": [
+      75,
+      0,
+      0
+    ],
+    "yaw": 0
+  },
+  {
+    "id": "Boulder",
+    "object": "block",
+    "positionM": [
+      104,
+      0,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Spruce",
+    "object": "spruce",
+    "positionM": [
+      22,
+      -11,
+      0
+    ],
+    "yaw": 0
+  },
+  {
+    "id": "Fence",
+    "object": "rail",
+    "positionM": [
+      22,
+      11,
+      0
+    ],
+    "yaw": 90
+  },
+  {
+    "id": "Low",
+    "object": "lowShoulder",
+    "positionM": [
+      22,
+      -22,
+      0
+    ],
+    "yaw": 0
+  },
+  {
+    "id": "High",
+    "object": "highShoulder",
+    "positionM": [
+      22,
+      22,
+      0
+    ],
+    "yaw": 0
+  },
+  {
+    "id": "Bridge",
+    "object": "overpass",
+    "positionM": [
+      174,
+      0,
+      0
+    ],
+    "yaw": 0
+  }
+]
