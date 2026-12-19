@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from time import perf_counter
 from zlib import crc32
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -81,9 +80,11 @@ def launch(install,dest,group,mode,*,runner=None):
           "-windowed","-ResX=1600","-ResY=900","-unattended","-nosound","-NoSplash","-NoP4",
           f"-UserDir={dest}",f"-abslog={dest/'game.log'}"]
     (dest/"command.txt").write_text(subprocess.list2cmdline(args),encoding="utf8")
-    start=perf_counter()
-    proc=(runner or subprocess.run)(args,cwd=install,timeout=240,creationflags=subprocess.CREATE_NO_WINDOW)
-    seconds=runner.seconds if runner else perf_counter()-start
+    if runner is None:
+        from perf_windows import Monitor
+        runner=Monitor(dest)
+    proc=runner(args,cwd=install,timeout=240,creationflags=subprocess.CREATE_NO_WINDOW)
+    seconds=runner.seconds
     log=(dest/"game.log").read_text(encoding="utf-8-sig")
     require(proc.returncode==0 and log.count("Result={Success}")==1 and
             not re.search(r"Fatal error:|Ensure condition failed|LogTemp: Error:|Result=\{Fail|"

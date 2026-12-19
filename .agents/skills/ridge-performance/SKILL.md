@@ -7,42 +7,27 @@ description: 复测 RidgeRide 加载、帧时间、固定步、空间索引、�
 
 以同机、同输入、同初态和同画质验证。指定 $py 为引擎 Python，$pkg 为候选完整包，$ref 为另一个保留的完整对照包。记录两者 BuildInfo、机器、驱动、缓存、后台负载和渲染参数。使用新的批次名 $id 和报告路径 $out，每步检查退出码。避免在同机编译或清理时把时延当作正式成绩。
 
-## 环境监测与干扰复现
+## 后台 CPU 记录
 
-PERF-02 用 [入口](../../../Scripts/Validation/perf_environment.py) 调固定负载 real 单人和五档 L1 uniform Solo single。沿用各自的 1600 × 900 离屏命令与正确性校验。此处检验采样与隔离，不评定 4K、帧率、五档预算或跨版回退。旧脚本直接运行只供功能和诊断使用。正式批次由入口持有全机互斥锁，使用全新报告目录。
+PERF-02 随每次启动记录后台 CPU。日常使用的应用可以照常运行。后台负载不决定是否开测，不触发补跑或剔除样本。功能错误、性能预算及同版波动仍按各自标准判定。
+
+固定负载、表示对照与五档通过共用启动函数自动记录。[单独验证入口](../../../Scripts/Validation/perf_environment.py) 按顺序各跑一次 real 单人和 L1 uniform Solo single，沿用 1600 × 900 离屏命令和正确性校验。这个入口只验证记录功能。同机同时启动两套该入口时，后者等待批次锁，超时返回 2。无空闲检查。
 
 ```powershell
 $pkg = (Resolve-Path '.user/0027_*').Path
 $root = "$PWD/Saved/Reports/Tests/Performance/G12/$(Get-Date -Format yyyyMMdd-HHmmss)"
 $envTest = 'Scripts/Validation/perf_environment.py'
-$self = 'Scripts/Validation/perf_selftest.py'
+& $py -I -B Scripts/Validation/perf_selftest.py "$root/Checks"
+if ($LASTEXITCODE) { throw 'CPU accounting self-test failed' }
 & $py -I -B -u $envTest "$root/Pair" --package $pkg
-$LASTEXITCODE
-& $py -I -B $envTest "$root/Pair" --rejudge attempt-0/0-fixed
-$LASTEXITCODE
+if ($LASTEXITCODE) { throw 'Check the batch result' }
+& $py -I -B $envTest "$root/Pair" --rejudge 0-fixed
+if ($LASTEXITCODE) { throw 'Check the recorded round and CPU summary' }
 ```
 
-- 输出码 0 表示当前检查通过，1 为功能或自检失败，2 为互斥或预检超时，3 为单轮干扰，4 为环境待验，5 为诊断。加 `--cases fixed` 或 `--cases scale` 仅测一个入口。加 `--diagnostic` 可在未通过空闲检查时运行，仍遵守互斥。功能失败优先报告。离线重判只读原始轮次并检查冻结配置摘要，退出码针对单轮。批次只取 `result.json` 中完整且 eligible 的组。
-- G13 调用 `exclusive` 包住整个批次，用 `freeze` 创建报告并固定[阈值](../../../Scripts/Validation/perf_limits.json)，向 `paired` 传入有序槽位和回调。回调在自己的目录里用 `one` 运行单轮，返回判定。干扰和待验均保留整组，冷却后重新检查，按相同次序全部重跑。功能失败独立终止。不得将重试与前一次的个别结果拼接。
-- `trace.jsonl` 的 start、end 和时间线均用本机 QPC 秒。用 RidgeReady 的 UTC 日志与 ready_ms 还原 GStartTime，交叉核对引擎初始化总时间。帧编号从 1 起，步范围包含两侧绘制及对时余量。五档最后 4 步只用同一视口后续绘制作时间上界，保留原 476 步末帧。退出为启动器返回的观测时刻。原始帧间隔、模拟步、卡顿、传感器与错误始终保留。
-- CPU 行为 PID@创建时间、归属、映像名、区间用量，100% 等于一个逻辑核，cores_pct 按逻辑核列出。GPU 行为 PID@创建时间、归属、适配器 LUID 和物理节点、引擎号、驱动引擎名、运行时间增量占区间的百分比。驱动可能延迟结算，原始比值可超过 100%。各引擎分列，CUDA 在本机可能记到 3D。显存两列为独占和共享字节。内存为可用与提交字节，磁盘为读写字节增量，换页为输入输出页数。可选传感器按 MHz、mW、摄氏度和 NVML 降频原因位掩码记录，不可读时缺省或为空。频率变化不单独归因于外部干扰。
-
-### 环境自测
-
-每次选择一个模块运行并核对退出码。受控负载要求本机 NVIDIA CUDA 驱动，限时运行，关闭管道可停止。独占时段先做 contracts、sensitivity，再做 contest、overhead，最后跑完整配对。diagnostic 只定位竞争来源，不签收独占校准。
-
-```powershell
-$test = 'contracts'
-& $py -I -B -u $self $pkg "$root/$test" $test
-$LASTEXITCODE
-```
-
-| 模块 | 检查与证据 |
-| --- | --- |
-| contracts | 真实二次启动阻塞与可控断采、拒绝访问、退出、PID 复用、崩溃、重试。核对 checks.json |
-| sensitivity | CPU 与 GPU 各五档时长、三个起始相位。核对 sensitivity.json、负载身份与事件重叠，不能把单次命中当成稳定下限 |
-| contest、diagnostic | 启动前、稳态突发和持续竞争分开。核对 contest.json、load.json、时间线、触发源、退出和回收。诊断成功返回 5 |
-| overhead | 开关采集各一次预热和五次热启动，交替顺序。核对 overhead.csv 和 budget.json，关闭采集的轮次只用于开销估算。若受干扰保留整批并重新开批 |
+- 每轮先看 `cpu.json`。external 为除游戏进程树和采集器外可归属进程的合计，包含系统进程。applications 按映像名合并同时运行的多个实例，按全轮平均占用降序列出。mean_pct 是按区间时长加权的整机百分比，peak_pct 是同一区间的最高合计，不能直接相加各应用的峰值。24 个逻辑核上占满一个核约为 4.17%。
+- [采样设置](../../../Scripts/Validation/perf_limits.json) 决定采样周期。`trace.jsonl` 用单调时钟秒记录区间，CPU 行依次为 PID@创建时间、归属、映像名、进程 CPU 时间增量（100 纳秒）。极短的退出尾段并入前一区间。两次采样之间退出的进程可能漏记。缺测原因见 `run.json` 的 errors，完全缺测的数值为 null，不影响游戏退出码。
+- 自测覆盖同名进程、加权平均、峰值、PID 复用、无权限、受控后台 CPU 负载和非零退出。批次的 `result.json` 汇总每轮外部 CPU。用 `--cases fixed` 或 `--cases scale` 单测一个入口，`--rejudge` 只读重算对应目录。
 
 ## 选用例
 

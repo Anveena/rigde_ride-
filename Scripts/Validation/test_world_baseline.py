@@ -14,6 +14,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "Scripts/Build"))
 import world_objects
 import world_messages as wire
@@ -110,7 +111,10 @@ def run(package, dest, options, trial=None, *, runner=None):
             "-ResY=900", "-unattended", "-nosound", "-NoSplash", "-NoP4",
             f"-UserDir={dest}", f"-abslog={dest/'game.log'}"]
     (dest / "command.txt").write_text(subprocess.list2cmdline(args), encoding="utf8")
-    (runner or subprocess.run)(args, cwd=package, timeout=150, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    if runner is None:
+        from perf_windows import Monitor
+        runner = Monitor(dest)
+    runner(args, cwd=package, timeout=150, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     log = (dest / "game.log").read_text(encoding="utf-8-sig")
     require("Creating D3D12 RHI with Max Feature Level SM6" in log and "PCD3D_SM6" in log and
             not re.search(r"Fatal error:|Ensure condition failed|LogTemp: Error:|Result=\{Fail|"

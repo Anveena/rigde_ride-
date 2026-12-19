@@ -1,15 +1,17 @@
 """Read-only Win64 interval counters. Times are QPC seconds, creation IDs are FILETIME ticks."""
 import ctypes as c
+from contextlib import contextmanager
+import json
 import os
-import re
 import struct
+import subprocess
 import time
-from collections import defaultdict
+
+from perf_rules import CONFIG, read, save, summarize
 
 now = time.perf_counter
 kernel = c.WinDLL("kernel32", use_last_error=True)
 nt = c.WinDLL("ntdll")
-pdh = c.WinDLL("pdh")
 ptr = c.c_void_p
 
 
@@ -26,148 +28,28 @@ def process_id(process):
     return f"{process.pid}@{creation.value}"
 
 
-# Win64 SYSTEM_PROCESS_INFORMATION fixed prefix, SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION.
+# Win64 SYSTEM_PROCESS_INFORMATION fixed prefix.
 PROCESS = struct.Struct("<I28xQQQH6xQ8xQQ")
-CORE = struct.Struct("<QQQ24x")
-# PDH_RAW_COUNTER_ITEM_W: pointer, status, FILETIME, padding, FirstValue, SecondValue, count.
-RAW = struct.Struct("<QI12xq16x")
-GPU_NAME = re.compile(r"pid_(\d+)_luid_(.+_phys_\d+)(?:_eng_(\d+)_engtype_(.+))?")
-PATHS = {
-    "engine": r"\GPU Engine(*)\Running Time",
-    "dedicated": r"\GPU Process Memory(*)\Dedicated Usage",
-    "shared": r"\GPU Process Memory(*)\Shared Usage",
-    "available_bytes": r"\Memory\Available Bytes",
-    "commit_bytes": r"\Memory\Committed Bytes",
-    "pages_in": r"\Memory\Pages Input/sec",
-    "pages_out": r"\Memory\Pages Output/sec",
-    "disk_read_bytes": r"\PhysicalDisk(_Total)\Disk Read Bytes/sec",
-    "disk_write_bytes": r"\PhysicalDisk(_Total)\Disk Write Bytes/sec",
-    "cpu_MHz": r"\Processor Information(_Total)\Processor Frequency",
-}
-
-
-
-def adapters():
-    """Map PDH device keys to DXGI adapters, including software renderers."""
-    import uuid
-
-    class Desc(c.Structure):
-        _fields_ = [("description", c.c_wchar*128), ("vendor", c.c_uint), ("device", c.c_uint),
-                    ("subsystem", c.c_uint), ("revision", c.c_uint), ("vram", c.c_size_t),
-                    ("system", c.c_size_t), ("shared", c.c_size_t), ("luid", c.c_uint64),
-                    ("flags", c.c_uint)]
-
-    def method(obj, index, *types):
-        table = c.cast(obj, c.POINTER(c.POINTER(ptr))).contents
-        return c.WINFUNCTYPE(c.c_long, ptr, *types)(table[index])
-
-    factory = ptr()
-    iid = uuid.UUID("770aae78-f26f-4dba-a829-253c83d1b387").bytes_le
-    checked(c.WinDLL("dxgi", winmode=0x800).CreateDXGIFactory1(iid,c.byref(factory)))
-    devices = {}
-    try:
-        enum = method(factory,12,c.c_uint,c.POINTER(ptr))
-        while True:
-            adapter = ptr()
-            status = enum(factory,len(devices),c.byref(adapter))
-            if status & 0xffffffff == 0x887a0002:
-                return devices
-            checked(status)
-            try:
-                desc = Desc()
-                checked(method(adapter,10,c.POINTER(Desc))(adapter,c.byref(desc)))
-                key = f"0x{desc.luid >> 32:08X}_0x{desc.luid & 0xffffffff:08X}"
-                devices[key] = dict(name=desc.description, dedicated_bytes=desc.vram,
-                                    software=bool(desc.flags & 2), vendor=desc.vendor)
-            finally:
-                method(adapter,2)(adapter)
-    finally:
-        method(factory,2)(factory)
-
-class Nvidia:
-    """Optional sensors. Use adapter LUID when available, never infer per-process load from these."""
-    def __init__(self):
-        self.devices = {}
-        self.lib = None
-        try:
-            lib = c.WinDLL("nvml.dll", winmode=0x800)
-            checked(lib.nvmlInit_v2())
-            self.lib = lib
-            count = c.c_uint()
-            checked(lib.nvmlDeviceGetCount_v2(c.byref(count)))
-            for i in range(count.value):
-                handle, luid, mask = ptr(), c.c_uint64(), c.c_uint()
-                checked(lib.nvmlDeviceGetHandleByIndex_v2(i, c.byref(handle)))
-                key = f"NVML:{i}"
-                if hasattr(lib, "nvmlDeviceGetLuid") and not lib.nvmlDeviceGetLuid(
-                        handle, c.byref(luid), c.byref(mask)):
-                    key = f"0x{luid.value >> 32:08X}_0x{luid.value & 0xffffffff:08X}_phys_{mask.value.bit_length()-1}"
-                self.devices[key] = handle
-        except (AttributeError, OSError):
-            pass
-
-    def read(self):
-        sensors = {}
-        for device, handle in self.devices.items():
-            values = {}
-            for name, api, args in (("MHz", "ClockInfo", (0,)), ("mW", "PowerUsage", ()),
-                                    ("degC", "Temperature", (0,)), ("throttle_mask", "CurrentClocksThrottleReasons", ())):
-                fn = getattr(self.lib, "nvmlDeviceGet"+api, None)
-                v = c.c_uint64()
-                values[name] = v.value if fn and not fn(handle, *args, c.byref(v)) else None
-            sensors[device] = values
-        return sensors
-
-    def close(self):
-        if self.lib:
-            self.lib.nvmlShutdown()
 
 
 class Reader:
     def __init__(self):
         if struct.calcsize("P") != 8:
             raise OSError("Win64 required")
-        self.query = ptr()
-        self.counters = {}
         self.buffer = c.create_string_buffer(1 << 20)
-        self.gpu_names = {}
         self.names = {}
-        self.adapters = adapters()
-        self.sensors = Nvidia()
-        self.hardware = {device for device, info in self.adapters.items() if not info["software"]}
-        nvidia = [k for k in self.hardware if self.adapters[k]["vendor"]==0x10de]
-        if len(nvidia)==1 and list(self.sensors.devices)==["NVML:0"]:
-            self.sensors.devices[nvidia[0]+"_phys_0"] = self.sensors.devices.pop("NVML:0")
-        try:
-            checked(pdh.PdhOpenQueryW(None, 0, c.byref(self.query)))
-            for key, path in PATHS.items():
-                counter = ptr()
-                status = pdh.PdhAddEnglishCounterW(self.query, path, 0, c.byref(counter))
-                if status and key == "cpu_MHz":
-                    continue
-                checked(status)
-                self.counters[key] = counter
-        except Exception:
-            self.close()
-            raise
 
-    def close(self):
-        self.sensors.close()
-        if self.query:
-            pdh.PdhCloseQuery(self.query)
-
-    def system(self, kind):
+    def system(self):
         size = c.c_ulong()
-        capacity = CORE.size*os.cpu_count() if kind == 8 else len(self.buffer)
-        status = nt.NtQuerySystemInformation(kind, self.buffer, capacity, c.byref(size))
-        if kind == 5 and status == -1073741820 and size.value > capacity:
+        status = nt.NtQuerySystemInformation(5, self.buffer, len(self.buffer), c.byref(size))
+        if status == -1073741820 and size.value > len(self.buffer):
             self.buffer = c.create_string_buffer(size.value*2)
-            status = nt.NtQuerySystemInformation(kind, self.buffer, len(self.buffer), c.byref(size))
+            status = nt.NtQuerySystemInformation(5, self.buffer, len(self.buffer), c.byref(size))
         checked(status)
         return memoryview(self.buffer)[:size.value]
 
     def processes(self):
-        data = self.system(5)
+        data = self.system()
         offset, result = 0, {}
         while True:
             advance, born, user, kernel_time, length, address, pid, parent = PROCESS.unpack_from(data, offset)
@@ -181,65 +63,9 @@ class Reader:
                 return result
             offset += advance
 
-    def array(self, counter):
-        count, size = c.c_ulong(), c.c_ulong(len(self.buffer))
-        checked(pdh.PdhGetRawCounterArrayW(counter, c.byref(size), c.byref(count), self.buffer))
-        if not count.value:
-            raise OSError("empty PDH counter")
-        for name, status, value in RAW.iter_unpack(memoryview(self.buffer)[:count.value*RAW.size]):
-            if status not in (0, 1):
-                checked(status)
-            yield c.wstring_at(name), value
-
-    def gpu_array(self, key, counter):
-        # PDH stores the variable-length UTF-16 names after the fixed records.
-        # Compare the whole table and every pointer offset before reusing parsed identities.
-        count, size = c.c_ulong(), c.c_ulong(len(self.buffer))
-        checked(pdh.PdhGetRawCounterArrayW(counter, c.byref(size), c.byref(count), self.buffer))
-        if not count.value:
-            raise OSError("no WDDM records")
-        end = count.value*RAW.size
-        names = self.buffer[end:size.value]
-        cache = self.gpu_names.get(key)
-        records = list(RAW.iter_unpack(memoryview(self.buffer)[:end]))
-        addresses = [v[0] for v in records]
-        if not cache or cache[0]!=names or cache[1]!=addresses:
-            keys = []
-            for address in addresses:
-                match = GPU_NAME.fullmatch(c.wstring_at(address))
-                if not match:
-                    raise OSError("unrecognized WDDM counter")
-                keys.append((int(match[1]),*match.groups()[1:]))
-            cache = self.gpu_names[key] = (names,addresses,keys)
-        for identity, (_,status,value) in zip(cache[2],records,strict=True):
-            if status not in (0,1):
-                checked(status)
-            yield identity, value
-
     def snapshot(self):
-        start = now()
-        processes = self.processes()
-        cores = list(CORE.iter_unpack(self.system(8)))
-        if not cores:
-            raise OSError("no processors")
-        checked(pdh.PdhCollectQueryData(self.query))
-        stamp = now()
-        wall = time.time()
-        engines, memory, stats = {}, {}, {}
-        for key, counter in self.counters.items():
-            if key not in ("engine", "dedicated", "shared"):
-                stats[key] = next(self.array(counter))[1]
-                continue
-            for (pid,device,index,kind), value in self.gpu_array(key,counter):
-                if index is None:
-                    memory.setdefault((pid, device), {})[key] = value
-                else:
-                    engines[pid, device, index, kind] = value
-        observed = {device.rsplit("_phys_",1)[0] for _,device,_,_ in engines}
-        if not self.hardware or not self.hardware.issubset(observed):
-            raise OSError("hardware engine counters unavailable")
-        return dict(t=stamp, utc=wall, processes=processes, cores=cores, engines=engines,
-                    memory=memory, stats=stats, sensors=self.sensors.read(), skew_ms=(stamp-start)*1000)
+        procs = self.processes()
+        return dict(t=now(), utc=time.time(), processes=procs)
 
 
 def ownership(procs, roots, collector):
@@ -263,62 +89,115 @@ def ownership(procs, roots, collector):
 
 
 def interval(a, b, roots):
-    dt = b["t"]-a["t"]
-    ticks = dt*1e7
     procs = b["processes"]
     roles = ownership(procs, roots, os.getpid())
-    old = a["processes"]
-    cpu, gpu, vram, busy, errors = [], [], [], [], []
-    for pid, (key, parent, name, total) in procs.items():
-        prior = old.get(pid)
-        # A new process can only contribute the CPU consumed since its birth in this interval.
-        same = prior and prior[0] == key
-        delta = total-prior[3] if same else total
-        if delta < 0:
-            errors.append("CPU reset "+key)
-        role = roles[pid]
-        if not same and int(key.split("@")[1])/1e7-11644473600 < a["utc"]-.025:
-            errors.append("unobserved CPU baseline "+key)
+    cpu = []
+    for pid, (key, _, name, total) in procs.items():
+        prior = a["processes"].get(pid)
+        if prior and prior[0] == key:
+            delta = total-prior[3]
+        elif int(key.split("@")[1])/1e7-11644473600 >= a["utc"]:
+            delta = total  # Only work performed by a process born inside the interval.
+        else:
             continue
-        if delta or role in ("collector", "game"):
-            cpu.append([key, role, name, round(delta/ticks*100, 3)])
-        if role == "external" and name.lower() in {
-            "ridgeride.exe", "cl.exe", "link.exe", "unrealbuildtool.exe", "unrealeditor-cmd.exe",
-            "shadercompileworker.exe", "unrealpak.exe", "msbuild.exe", "automationtool.exe",
-            "clang-cl.exe", "ubacl.exe", "rc.exe"}:
-            busy.append([key, name])
-    inventory = defaultdict(set)
-    for counter, total in b["engines"].items():
-        pid, device, index, kind = counter
-        inventory[device].add(index+":"+kind)
-        key = procs[pid][0] if pid in procs else f"{pid}@?"
-        prior = a["engines"].get(counter)
-        if prior is None:
-            prior = 0
-        delta = total-prior
-        if delta:
-            role = roles.get(pid, "unknown")
-            if pid in old and old[pid][0] != key:
-                role = "unknown"
-            if delta < 0:
-                errors.append("GPU reset "+key)
-            gpu.append([key, role, device, index, kind, round(delta/ticks*100, 3)])
-    for (pid, device), values in b["memory"].items():
-        key = procs[pid][0] if pid in procs else f"{pid}@?"
-        if len(values) != 2:
-            errors.append("partial VRAM "+key)
-        vram.append([key, roles.get(pid, "unknown"), device, values.get("dedicated"), values.get("shared")])
-    core_pct = []
-    for (i, k, u), (j, l, v) in zip(a["cores"], b["cores"], strict=True):
-        total = l+v-k-u
-        core_pct.append(round(100*(1-(j-i)/total), 2) if total else None)
-    stats = {k: (v-a["stats"][k] if k.startswith(("pages_", "disk_")) else v)
-             for k, v in b["stats"].items()}
-    if not inventory or not vram or not cpu:
-        errors.append("missing critical counters")
-    if any(x is None for x in core_pct):
-        errors.append("logical processor unavailable")
-    residual = max(0, sum(x or 0 for x in core_pct)-sum(v[-1] for v in cpu))
-    return dict(unassigned_cpu_pct=round(residual,3), start=a["t"], end=b["t"], utc=b["utc"], dt_ms=dt*1000, skew_ms=b["skew_ms"],
-                cpu=cpu, cores_pct=core_pct, gpu=gpu, vram=vram, busy=busy, errors=errors,
-                devices={k: sorted(v) for k,v in inventory.items()}, system=stats, sensors=b["sensors"])
+        if delta > 0:
+            cpu.append([key, roles[pid], name, delta])
+    return dict(start=a["t"], end=b["t"], cpu=cpu)
+
+
+@contextmanager
+def owned_game(args, cwd, flags):
+    # Only the package launcher started here and its descendants belong to this job.
+    kernel.CreateJobObjectW.restype = c.c_void_p
+    job = c.c_void_p(kernel.CreateJobObjectW(None,None))
+    if not job:
+        raise c.WinError(c.get_last_error())
+    try:
+        with subprocess.Popen(args, cwd=cwd, creationflags=flags) as process:
+            assigned = kernel.AssignProcessToJobObject(job,c.c_void_p(int(process._handle)))
+            try:
+                yield process
+            finally:
+                # A stalled launcher must not leave a child contaminating the next group.
+                if process.poll() is None:
+                    if not assigned or not kernel.TerminateJobObject(job,1):
+                        process.kill()
+                    process.wait()
+    finally:
+        kernel.CloseHandle(job)
+
+
+class Monitor:
+    """A drop-in runner. CPU sampling failures are metadata, never a game verdict."""
+    def __init__(self, dest, config=None):
+        self.dest = dest
+        self.config = config or read(CONFIG)
+        self.seconds = 0.
+        self.summary = None
+
+    def __call__(self, args, *, cwd, timeout, creationflags, check=False):
+        period = self.config["period_ms"]/1000
+        run = dict(version=self.config["version"], period_ms=self.config["period_ms"],
+                   logical_processors=os.cpu_count(), errors=[])
+        rows, roots = [], set()
+        previous = reader = None
+
+        def sample():
+            nonlocal reader, previous
+            try:
+                if reader is None:
+                    reader = Reader()
+                current = reader.snapshot()
+                if previous is not None:
+                    rows.append(interval(previous, current, roots))
+                previous = current
+            except (OSError, ValueError, RuntimeError, struct.error) as error:
+                run["errors"].append(dict(t=now(), error=str(error)))
+                previous = None
+
+        sample()
+        run["launch"] = now()
+        timer = time.process_time()
+        try:
+            with owned_game(args, cwd, creationflags) as process:
+                try:
+                    roots.add(process_id(process))
+                except OSError as error:
+                    run["errors"].append(dict(t=now(), error=str(error)))
+                    # Without a root identity we cannot safely attribute any of this game's work.
+                    previous = None
+                deadline = run["launch"]+timeout
+                while process.poll() is None:
+                    remaining = deadline-now()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(args,timeout)
+                    try:
+                        process.wait(timeout=min(period,remaining))
+                    except subprocess.TimeoutExpired:
+                        if roots:
+                            sample()
+                run.update(exit=now(), returncode=process.returncode)
+                if roots:
+                    sample()
+                result = subprocess.CompletedProcess(args,process.returncode)
+                if check:
+                    result.check_returncode()
+                return result
+        finally:
+            self.seconds = run.setdefault("exit",now())-run["launch"]
+            run.update(game_tree=sorted(roots),collector_cpu_s=time.process_time()-timer)
+            if previous:
+                run["survivors"] = sorted(roots.intersection(p[0] for p in previous["processes"].values()))
+            # Merge a very short exit tail with the adjacent interval to limit
+            # quantization error from the Windows CPU accounting clock.
+            if (len(rows)>1 and rows[-1]["end"]-rows[-1]["start"] < period/2
+                    and rows[-1]["start"] == rows[-2]["end"]):
+                tail = rows.pop()
+                rows[-1]["end"] = tail["end"]
+                rows[-1]["cpu"].extend(tail["cpu"])
+            self.summary = summarize(rows,run["logical_processors"])
+            with (self.dest/"trace.jsonl").open("x",encoding="utf8") as f:
+                for row in rows:
+                    f.write(json.dumps(row,ensure_ascii=False,separators=(",",":"))+"\n")
+            save(self.dest/"run.json",run)
+            save(self.dest/"cpu.json",self.summary)
