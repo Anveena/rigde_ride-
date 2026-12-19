@@ -1,0 +1,64 @@
+{
+    "files.watcherExclude": {
+        "**/Saved/**": true,
+        "**/Intermediate/**": true,
+        "**/DerivedDataCache/**": true,
+        "**/Binaries/**": true,
+        "**/Build/*/FileOpenOrder/**": true,
+        "**/Research/**": true,
+        "**/Content/Developers/**": true,
+        "**/.dvc/cache/**": true,
+        "**/.dvc/tmp/**": true,
+        "**/.llm/**": true,
+        "**/.user/**": true,
+        "**/.ruff_cache/**": true,
+        "**/.pytest_cache/**": true,
+        "**/.venv/**": true,
+        "**/__pycache__/**": true,
+        "**/node_modules/**": true
+    },
+    "files.exclude": {
+        "**/Saved/Temp": true,
+        "**/Saved/Work/Tools": true,
+        "**/Intermediate": true,
+        "**/DerivedDataCache": true,
+        "**/Binaries": true,
+        "**/.dvc/cache": true,
+        "**/.dvc/tmp": true,
+        "**/.ruff_cache": true,
+        "**/.pytest_cache": true,
+        "**/__pycache__": true
+    },
+    "search.exclude": {
+        "**/Saved/**": true,
+        "**/Build/*/FileOpenOrder/**": true,
+        "**/Research/**": true,
+        "**/Content/Developers/**": true,
+        "**/.llm/**": true,
+        "**/.user/**": true,
+        "**/.venv/**": true,
+        "**/*.dvc": true,
+        "**/*.{uasset,umap,blend,glb,wav,zip,contact}": true
+    },
+    "sonarlint.analysisExcludesStandalone": "**/Saved/**,**/Intermediate/**,**/DerivedDataCache/**,**/Binaries/**,**/Build/*/FileOpenOrder/**,**/Research/**,**/Content/**,**/.dvc/**,**/*.dvc,**/.git/**,**/.llm/**,**/.user/**,**/.venv/**,**/__pycache__/**,**/.ruff_cache/**,**/.pytest_cache/**,**/node_modules/**",
+    "sonarlint.output.showVerboseLogs": false,
+    "python.analysis.include": [
+        "Scripts",
+        ".agents/skills"
+    ],
+    "C_Cpp.default.browse.path": [
+        "${workspaceFolder}/Source",
+        "${workspaceFolder}/Scripts/Validation"
+    ],
+    "C_Cpp.files.exclude": {
+        "**/Saved": true,
+        "**/Research": true,
+        "**/.user": true,
+        "**/.dvc": true,
+        "**/Content": true
+    },
+    "C_Cpp.workspaceParsingPriority": "low",
+    "cmake.configureOnOpen": false,
+    "git.repositoryScanMaxDepth": 0,
+    "todo-tree.filtering.useBuiltInExcludes": "file and search excludes"
+}

@@ -1,7 +1,8 @@
 # Workstations, coordination and private files
 /.idea/
 /.vs/
-/.vscode/
+/.vscode/*
+!/.vscode/settings.json
 /.llm/
 /.user/
 /code.lock
