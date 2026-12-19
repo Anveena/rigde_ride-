@@ -144,7 +144,7 @@ def events(log, seats):
     return "\n".join(result)
 
 
-def measure(dest, case, seats, rep, visuals, log):
+def measure(dest, case, seats, rep, visuals, log, *, events_dir=None):
     root = dest / "Saved/Reports/Tests/WorldData"
     load, = read_table(root / "load.csv")
     actors = {"real":12, "empty":0, "uniform":2, "dense":2}[case]
@@ -162,7 +162,7 @@ def measure(dest, case, seats, rep, visuals, log):
         require(int(state["step"]) == int(state["index"]) == 1+i//seats and
                 int(state["seat"]) == 1+i%seats and all(math.isfinite(float(v)) for v in state.values()), str(dest))
     timeline = events(log, seats)
-    (dest / "events.txt").write_text(timeline, encoding="utf8")
+    ((events_dir or dest) / "events.txt").write_text(timeline, encoding="utf8")
     ticks = [int(f["steps"]) for f in frames]
     require(ticks == sorted(ticks) and ticks[-1] >= END, "Incomplete viewport samples")
     times = [float(f["draw_ms"]) for f in frames]
@@ -202,19 +202,19 @@ def reference_build():
     return info
 
 
-def compare_replay(report, expected):
+def compare_replay(report, expected, *, source=None, output=None):
     recorded = (REFERENCE / "0014-events.txt").read_text(encoding="utf8")
     require(digest(recorded.encode()) == expected["events_sha"], "0014 replay events")
     path = REFERENCE / "0014-smoke.csv"
     original = {int(s["step"]): s for s in read_table(path)}
-    current = read_table(report / "real-1-1/Saved/Reports/Tests/WorldData/states.csv")
+    current = read_table((source or report / "real-1-1") / "Saved/Reports/Tests/WorldData/states.csv")
     for i in range(WARMUP+1, END+1):
         a, b = original[i], current[i-1]
         for name, key, scale, decimals in (("x_m","x_cm",.01,4), ("y_m","y_cm",.01,4), ("z_m","z_cm",.01,4),
                                            ("speed_kmh","speed_cm_s",.036,4), ("vz_mps","vz_cm_s",.01,4),
                                            ("yaw_deg","yaw_deg",1,3), ("grounded","grounded",1,0)):
             require(abs(float(a[name])-float(b[key])*scale) <= .500001*10**(-decimals), f"0014 step {i} {key}")
-    (report / "0014-parity.txt").write_text(f"PASS steps {WARMUP+1}..{END} at trace precision\n" + recorded)
+    ((output or report) / "0014-parity.txt").write_text(f"PASS steps {WARMUP+1}..{END} at trace precision\n" + recorded)
 
 
 def paired_render(old, new, report, labels=("reference", "candidate")):

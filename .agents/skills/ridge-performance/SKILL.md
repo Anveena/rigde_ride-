@@ -7,6 +7,56 @@ description: 复测 RidgeRide 加载、帧时间、固定步、空间索引、�
 
 以同机、同输入、同初态和同画质验证。指定 $py 为引擎 Python，$pkg 为候选完整包，$ref 为另一个保留的完整对照包。记录两者 BuildInfo、机器、驱动、缓存、后台负载和渲染参数。使用新的批次名 $id 和报告路径 $out，每步检查退出码。避免在同机编译或清理时把时延当作正式成绩。
 
+## 三种入口与重算
+
+从工程根执行。只选一种入口时先运行初始化段。使用新的绝对报告目录。每条命令结束检查 `$LASTEXITCODE` 和 result.json。按行复现时从本批次的 command.txt 取参数，使用相同输入重新生成独立夹具和 UserDir。临时安装路径已失效，不能直接照抄。原始证据只读，重算用新目录。
+
+```powershell
+$env:UE_59_ROOT=(Get-ItemProperty 'HKCU:/Software/Epic Games/Unreal Engine/Builds').'5.9'
+$py="$env:UE_59_ROOT/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe"
+$env:PYTHON_EXE=$py
+$pkg=(Resolve-Path .user/0027_*).Path
+$ref=(Resolve-Path .user/0025_*).Path
+$rollback=(Resolve-Path .user/0026_*).Path
+$dev="$PWD/Saved/Packages/Win64/Unified/StepG1002"
+$id=Get-Date -Format yyyyMMdd-HHmmss
+$out="$PWD/Saved/Reports/Tests/Performance/G13/$id"
+$build="$PWD/Saved/Temp/Tests/Probe$id"
+$v='Scripts/Validation'
+$suite="$v/perf_suite.py"
+New-Item -ItemType Directory $out -ErrorAction Stop
+& $py -I -B -X utf8 "$v/perf_checks.py" "$out/checks.json"
+if ($LASTEXITCODE) { throw 'Check control samples' }
+```
+
+1. 开发快查 `& $py -I -B -X utf8 -u $suite quick "$out/Quick" --package $pkg`。只定位 real 单人与 L1 uniform 单人。功能专项从[验收索引](../../../Docs/Testing/验收索引.md#专项复跑与缺口)独立运行。
+2. 正式对照 `& $py -I -B -X utf8 -u $suite compare "$out/Compare" --package $pkg --reference $ref`。固定负载与四种表示共用 1600 × 900 离屏，执行前先复算历史及门限反例。按 Report/decisions.csv 定位，comparisons.json 保留每对原值、配对差和分布。历史筛查另跑 `& $py -I -B -X utf8 $suite archive "$out/Archive" --dev $dev --package $pkg --reference $ref --rollback $rollback`。G13 专用归档校验开发包与 0027 的实物，列出 0025 和 0026 用途，复制失败样本、协议输入、比较器及路肩轨迹。历史失败应返回非零。轮换后保留 History，不依赖 current。
+3. 完整压力先按下节持锁做采样副本，再运行 `& $py -I -B -X utf8 -u $suite stress "$out/Stress" --package $pkg --reference $ref --rollback $rollback --probe "$build/Probe"`。可加 `--modules legacy` 单测空流与 RenderRide，`--modules scale` 单测原五档 0026、0027、0027 复跑，`--modules live` 单测原负载正常呈现，`--modules moving` 单测循环骑行。子集只证明所测模块。五档原始 105 组每组一次，只判绝对预算、逐步一致和显示正确性。保留原严格比较失败及全部计数差，不作五次中位数推断。
+
+重算例 `& $py -I -B -X utf8 $suite rejudge "$out/Recheck" --from-raw "$out/Compare"`。其他入口替换末尾目录，核对新旧 result.json 和分项表。setup.json、Tools、sources.csv、machine.txt、power.txt、各包清单与 run.json、trace.jsonl 共同确定本次条件和启动时间线。脚本变动先核对归档工具，条件改变先重测共同参考包。G13 用相同制作源比对 A/B/C/D、正式 PB 和 0014 轨迹，旧精度字段、比较器、时间窗口与失败见 History/Archive.md。更换协议先由同源分别生成两版制品，验证等价后再比对应项。
+
+退出码按位合并，0 仅表示本次所选范围通过。1 功能或严格一致性失败，2 超预算或超容差，4 样本或配对不全，8 条件或波动待验，16 工具错误，32 实机未达标。已知失败允许继续收集独立模块，交接必须保留失败位。异常退出看 failure.txt、各轮错误、game.log。CPU 缺测只随轮注明。
+
+## 同版与跨版
+
+G13 的 A/B 使用 0025。以后核对紧邻 StepG1002 的改动时，单独开批，将 compare 命令的 `--reference` 指向 0027，`--package` 指向改动后的候选。入口核对完整 BuildInfo 和文件，0025 用 P6 查询对照，0027 用 P7 查询对照。新基准需先建立同源证据。不同参考包的差值分列。followup.csv 按负载、表示和指标关联 G11 遗留与本批超限，历史行保留原始参考包含义。
+
+[判定实现](../../../Scripts/Validation/perf_judge.py)与[调度](../../../Scripts/Validation/perf_matrix.py)在开跑前冻结。AA、AAReview、AB、ABReview 各 300 次。每批按空场、实验场单人和双人、均匀与密集万件顺序。N 为候选，O 在 A/A 也用候选，A/B 改用 0025。每组第 0 轮普通启动兼预热，顺序 NA OA NB OB NC OC ND OD NR OR。随后五轮各自逆转上一轮，复核从相反方向开始。A、B、C、D、R 依次代表展开 JSON、展开 PB、共享 JSON、分块 PB、正式路径。每组固定一次复核，禁止按结果追加或筛选。各批单判，启动 0 不混入热态。原生画面在第 0 和第 6 轮各预热一次，按单批极差和两批中位差核对 FPS 的 5% 与 P95 的 5% 或 0.30 ms 中较大值。缺测保留实际记录，整组不能签收。旧窗口和绝对容差见下表。
+
+同版噪声取两批中最大的单侧极差、同轮配对差绝对值、两侧中位数绝对差。组间按两种表示的同版噪声保守相加，另查第二种表示自身容差。两批都不超过原容差才算稳定。跨版沿用原五次中位数与未舍入容差，任一批超限保留超限位。任一侧极差过大、同版不稳、距阈值不超过噪声或两批结论不同均待验。两批稳定且均超限才标可复现回退。可分辨幅度至少为同版噪声与两批配对差极差的最大值。噪声内不报提速。分位取升序第 ceil(p × n) 项，中位数沿用原算法，离散程度含总体标准差。后台负载不改变判定。
+
+## 实机采样
+
+按模块查 Report/live 或 Report/moving 的 routes.csv。每行对应一次长测，含普通、冷缓存、热态和延迟控制各自的测量窗口、最慢帧位置与后台 CPU。各轮同名 JSON 另列画质、输入端点与缓存记录。核对 result.json 中的 errors 和 measured，缺失整轮时禁止只看表中已有行。
+
+持锁运行 `& $py -I -B -X utf8 "$v/perf_probe.py" $pkg $build`。核对本机 Binaries、源文件、UBT 响应文件和 UE 5.9 61469031。只重新编译临时 RideTrace.cpp 并重链接，使用独立完整副本。仅内层游戏程序改变，核对 probe.json，两版用相同短回放交替测观察开销。原包只提供旧绘制和 720 步上限数据，不能倒推呈现。UE 19.44 与本机 MSVC 19.52 的空基类布局有差异，切换工具链先验证延迟标记注册和 D3D12 回调。
+
+- 逐帧按 frame 对齐 present、draw、view 和已提交步。检查窗口、每席矩形、内部比例、动态分辨率、TAA、画质和阴影实值。全屏 3840 × 2160，左右各 1920 × 2160，静态内外比例均 1，关超分、帧生成、垂直同步及限帧。最高游戏档 sg 为 3，Cinematic 单独提升阴影为 4，阴影与 CSM 上限分别验证 2048 和 4096。记录 PSO 未命中、剩余预编译、着色器任务和日志，-1 表示没有编译管理器。
+- 正常 CollisionLab real 沿用历史输入，按首次呈现预热 10 秒，首个跨越 90 秒终点的完整间隔也计入，至少 10,000 个间隔。两批各普通启动一次和五次独立热启动。冷缓存单列全新 UserDir 和显式启用的空 D3D12 驱动优化流水线库，校验实际文件，系统文件与驱动全局缓存未清。不能当作整机冷启动。原离屏、空渲染、正常实机、Cinematic 分开报告。原样本到达障碍或场地边缘可能长时间停住，保留静止时长。循环骑行独立按相同四种组合、窗口和轮次执行，首段沿用原输入，之后每 720 步重试，下一步释放重试，再下一步踩踏，第 260、300 步按下与松开跳跃，第 400 步停止踩踏。任何一席连续一秒位置无变化，该路线待验。里程含重置位移。
+- 逐路线、逐模式按[阶段目标](../../../Docs/Roadmap/P00_底层架构与性能/阶段里程碑.md#画面性能目标)核对 120 FPS、P95 和逐轮长尾。6 个连续超预算间隔已跨过 50 ms，另判失败。模拟相对墙钟漂移超过 50 ms 或持续刷新超 50 ms 不推进均失败。单帧超过 50 ms 含无法归因的抢占保留并标出位置，禁止据后台占用归因。Cinematic 不设 120 保底，仍检查卡顿、样本与稳定性。
+- 旧 CSV 每席四事件按原步精度核验。控制样本另加每席 40 次踏板变化，热态至少 30 次，消费 P95 不超过两步，反馈 P95 不超过六步。时间端点为回放步中点、提交后采样和首个含该步插值结果的 D3D12 Present 调用，不含设备、扫描输出和屏幕观测。G16 重验步内事件。
+- 独立异常轮用强制日志刷新和 20 秒受控超时，仅终止本次作业树，每 60 步保存安全位置，每次消费落盘。interrupted.json 提供两席共同安全步、输入、位置、构建和已有队列日志。按原输入从头回放，G17 补快照，G21 补分区请求。重诊断不计入正式时延。
+
 ## 后台 CPU 记录
 
 PERF-02 随每次启动记录后台 CPU。日常使用的应用可以照常运行。后台负载不决定是否开测，不触发补跑或剔除样本。功能错误、性能预算及同版波动仍按各自标准判定。
