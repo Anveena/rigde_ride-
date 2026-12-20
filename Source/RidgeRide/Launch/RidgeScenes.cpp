@@ -74,8 +74,12 @@ void RidgeScenes::Resolve(FRidgeLaunch& Config, const TCHAR* Line, const FString
         return;
     }
     if (ResolveStudy(Config,Line)) return;
+    ResolveCatalog(Config,Variant,MapDirectory());
+}
+
+void RidgeScenes::ResolveCatalog(FRidgeLaunch& Config,const FString& Variant,const FString& Folder)
+{
     RIDGE_PHASE(Convert);
-    const FString Folder=MapDirectory();
     WorldMessages::FCatalog Catalog;
     bool Baking=false;
 #if WITH_EDITOR

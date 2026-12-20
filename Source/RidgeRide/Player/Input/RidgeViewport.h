@@ -2,6 +2,7 @@
 
 #include "Engine/GameViewportClient.h"
 #include "RideSeats.h"
+#include "Framework/WorldTravel.h"
 #include "UI/Menu/RidgeFrontEnd.h"
 #include "RidgeViewport.generated.h"
 
@@ -29,6 +30,7 @@ public:
     void BeginRideInput(uint64 StartCycles) { Seats.BeginRide(StartCycles); }
     double InputTime(uint64 Timestamp = 0) const;
     void QuickStart();
+    FRideTravel Travel;
     bool IsFrontEndActive() const { return FrontEnd.IsValid(); }
     ERidgeMenuPage GetMenuPage() const { return Page; }
     const FRidgeSelection& GetSelection(int32 Seat) const { return Selections[Seat]; }
@@ -46,6 +48,12 @@ public:
 
 private:
     friend struct FRideInputFixture;
+    friend class FRideTravel;
+    friend class ARidgeGameMode;
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FWorldCycle;
+#endif
+    void ResumeRide();
     friend class SRidgeFrontEnd;
     friend class SRidgeLoadout;
     static constexpr int32 SeatCount = FRideSeats::Count;

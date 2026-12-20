@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 #include "World/Terrain/WorldDefinition.h"
 
-// Immutable after startup. All paths use UE units and point inside the current installation.
+// Immutable during one residency. Do not retain references across travel.
 enum class ERideMode : uint8 { Free, PhysicsLab, TrickPractice, SpeedTest, ContactPractice };
 
 struct FRidgeLaunch
@@ -14,7 +14,8 @@ struct FRidgeLaunch
     FString ReplaySession;
     FString Rider[2], Vehicle[2];
     int32 Quick = 0, Fps = 0;
-    bool DirectSession=false;
+    bool DirectSession=false, MenuOnly=false;
+    void SetMode(const FString& Name);
     ERideMode Mode=ERideMode::Free;
     FString ModeName;
     bool LabTools() const { return Mode==ERideMode::PhysicsLab; }

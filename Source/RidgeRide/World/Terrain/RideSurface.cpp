@@ -88,8 +88,7 @@ namespace RideSurface
     }
     double ExtentY() { return Mountain() ? MountainMap::Data().Region.Y0 : FRideWorld::Get().HalfWidth; }
     double EndX() { return Mountain() ? MountainMap::Data().Region.X0 : FRideWorld::Get().EndX; }
-    // Both sources are immutable for the process. Resolve them once, but always
-    // evaluate each probe at its own coordinates and vertical reach.
+    // Borrow only for the duration of a query. Travel replaces both layers together.
     struct FTerrainSource
     {
         const FRideWorld& World=FRideWorld::Get();
@@ -104,18 +103,12 @@ namespace RideSurface
         }
     };
 
-    static const FTerrainSource& Terrain()
-    {
-        static const FTerrainSource Source;
-        return Source;
-    }
-
     FSurface Sample(double X, double Y)
     {
 #if WITH_DEV_AUTOMATION_TESTS
         if (Probe) return Probe->Ground(X,Y);
 #endif
-        return Terrain().Base(X,Y);
+        return FTerrainSource{}.Base(X,Y);
     }
 
     static thread_local FContactScene::FSupportCursor Cursor;
@@ -131,8 +124,7 @@ namespace RideSurface
             if (Cursor.Generation) ++CursorAudit->Invalidations;
         }
 #endif
-        // A miss overwrites both key and view. Empty scenes never bind a cursor.
-        Cursor.Generation=0;
+        Cursor={};
     }
 
     FSurface Support(const FVector& P,double ReachCm,int32* Body)
@@ -142,15 +134,14 @@ namespace RideSurface
 #if WITH_DEV_AUTOMATION_TESTS
         if (Probe) return Probe->Ground(P.X,P.Y);
 #endif
-        const auto& Source=Terrain();
+        const FTerrainSource Source;
         const auto& W=Source.World;
         const double Ceiling=P.Z+ReachCm;
         FSurface Result=W.Mesh.IsEmpty() ? Source.Base(P.X,P.Y)
             : Source.Map.Imported.Sample(P.X,P.Y,Ceiling);
         const auto& Scene=W.Contacts.ForQuery();
         if (Scene.Bodies.IsEmpty()) return Result;
-        // FRideWorld::Get() is immutable for this process. Cache only a candidate
-        // view per thread, never a wheel height, a seat result or an upper layer.
+        // Generation is checked before touching the per-thread candidate view.
         const int32 Index=Scene.Support(FVector(P.X,P.Y,Ceiling),Result.Height,Result.Gradient,&Cursor);
         if (Body) *Body=Index;
         return Result;

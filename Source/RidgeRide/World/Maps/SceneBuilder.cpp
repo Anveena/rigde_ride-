@@ -65,7 +65,7 @@ static void SetMountainDaylight(UWorld& World,UDirectionalLightComponent& Sun,
 }
 
 // Runtime scenery and lighting. The fixed-step loop only consumes the resulting data.
-void ARidgeGameMode::BuildScene(UWorld& World)
+bool ARidgeGameMode::BuildScene(UWorld& World)
 {
     if (MountainMap::MeshRide())
     {
@@ -82,7 +82,7 @@ void ARidgeGameMode::BuildScene(UWorld& World)
             Light->SetMobility(EComponentMobility::Movable);
             Light->SetIntensity(.55f);
         }
-        return;
+        return true;
     }
     ADirectionalLight* Sun = World.SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-48, -25, 0));
     UDirectionalLightComponent* Sunlight = CastChecked<UDirectionalLightComponent>(Sun->GetLightComponent());
@@ -123,9 +123,7 @@ void ARidgeGameMode::BuildScene(UWorld& World)
     {
         if (!MountainMap::DrawField(Data.Field,*Slope,BlockMaterial))
         {
-            UE_LOG(LogTemp,Error,TEXT("Invalid field geometry %s"),*Data.Field);
-            FPlatformMisc::RequestExitWithStatus(false,3);
-            return;
+            return false;
         }
         if (!Data.Stations.IsEmpty())
         {
@@ -154,7 +152,7 @@ void ARidgeGameMode::BuildScene(UWorld& World)
     else
         TrainingLaneMaterial = GradeProfile::Build(*Terrain,BlockMaterial);
 
-    ObjectDisplay::Build(World,BlockMaterial,ObjectActors);
+    if (!ObjectDisplay::Build(World,BlockMaterial,ObjectActors)) return false;
     auto* Fog=World.SpawnActor<AExponentialHeightFog>()->GetComponent();
     Fog->SetMobility(EComponentMobility::Movable);
     Fog->SetStartDistance(Data.FogStart);
@@ -163,6 +161,7 @@ void ARidgeGameMode::BuildScene(UWorld& World)
     Fog->SetFogInscatteringColor(Data.FogColor);
     if (Data.Daylight)
         SetMountainDaylight(World,*Sunlight,*Bounce,*Atmosphere->GetComponent());
+    return true;
 }
 
 void ARidgeGameMode::AddPracticeTree(const FVector& Base)

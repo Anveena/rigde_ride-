@@ -1,6 +1,7 @@
 #pragma once
 #include "World/Terrain/RideSurface.h"
 
+struct FRideWorld;
 struct FRideState;
 struct FRideCapsule;
 
@@ -32,6 +33,7 @@ namespace MountainMap
         int32 Tile(int32 X,int32 Y) const { return Active() ? Lookup[Y*1008+X] : INDEX_NONE; }
         bool Sample(double X,double Y,RideSurface::FSurface& Surface) const;
         ESurface Material(FVector P) const;
+        ESurface Material(FVector P,const FRideWorld& World) const;
         template<typename Allocator>
         void Solids(FVector P,TArray<FRideCapsule,Allocator>& Out) const;
         ESurface Paint(FVector P) const;

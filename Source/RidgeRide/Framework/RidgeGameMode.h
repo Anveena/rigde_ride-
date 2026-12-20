@@ -20,6 +20,7 @@ class ARidgeGameMode : public AGameModeBase
 
 public:
     ARidgeGameMode();
+    virtual void InitGame(const FString& MapName,const FString& Options,FString& ErrorMessage) override;
     virtual void StartPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void RestartPlayer(AController* NewPlayer) override;
@@ -46,6 +47,8 @@ public:
     double GetPresentationAlpha() const { return Clock.Blend(); }
     bool IsThreatened(const ARidgeBike* Target) const;
 #if WITH_DEV_AUTOMATION_TESTS
+    friend class FWorldCycle;
+    TSharedPtr<struct FTravelSample> TravelSample;
     bool bMeasureRideSteps = false;
     uint64 MeasuredCycles = 0;
     uint64 MeasuredSteps = 0;
@@ -65,7 +68,7 @@ private:
     // Reuse capacity across frames. AdvanceRiders rebuilds the contents every step.
     TArray<FRideCapsule> Nearby;
     void SetPractice(RidePractice::ELayout Layout);
-    void BuildScene(UWorld& World);
+    bool BuildScene(UWorld& World);
     void AddPracticeTree(const FVector& Base);
 
     UPROPERTY()

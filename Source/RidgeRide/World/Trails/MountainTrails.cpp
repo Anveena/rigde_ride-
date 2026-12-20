@@ -132,7 +132,11 @@ namespace MountainMap
 
     ESurface FTrails::Material(FVector P) const
     {
-        const auto& World=FRideWorld::Get();
+        return Material(P,FRideWorld::Get());
+    }
+
+    ESurface FTrails::Material(FVector P,const FRideWorld& World) const
+    {
         const ESurface Painted=World.TileMaterials ? Paint(P) : ESurface::Natural;
         return Painted==ESurface::Natural ? World.Background(P.Z) : Painted;
     }

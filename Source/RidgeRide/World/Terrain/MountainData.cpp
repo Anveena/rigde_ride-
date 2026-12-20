@@ -32,9 +32,8 @@ namespace MountainMap
     }
 #endif
 
-    bool FMap::LoadLayers(uint32 TerrainCRC)
+    bool FMap::LoadLayers(const FRideWorld& Launch,uint32 TerrainCRC)
     {
-        const auto& Launch = FRideWorld::Get();
         if (!Launch.Trails.IsEmpty() && !Roads.Load(Launch.Trails, TerrainCRC, Line.Num()))
         {
             UE_LOG(LogTemp, Error, TEXT("Invalid or incompatible trail data: %s"), *Launch.Trails);
@@ -48,8 +47,9 @@ namespace MountainMap
         return true;
     }
 
-    bool FMap::Load(const FString& Path)
+    bool FMap::Load(const FRideWorld& Launch)
     {
+        const auto& Path=Launch.Mountain;
         TArray<uint8> Bytes;
         const int64 Size=IFileManager::Get().FileSize(*Path);
         if (Size<16 || Size>16000000 || !FFileHelper::LoadFileToArray(Bytes,*Path)
@@ -77,8 +77,7 @@ namespace MountainMap
             return FVector2D(XY[0],XY[1]);
         };
         for (uint32 K=0; K<GuideCount; ++K) Line.Add(Next());
-        if (!LoadLayers(TerrainCRC)) return false;
-        const auto& Launch=FRideWorld::Get();
+        if (!LoadLayers(Launch,TerrainCRC)) return false;
         Spawn=Launch.GuideIndex;
         if (Spawn<0 || Spawn>=Line.Num()-6) return false;
 
@@ -86,46 +85,29 @@ namespace MountainMap
         {
             const FVector2D XY=Next();
             const FVector P(XY,At(XY.X,XY.Y).Height);
-            if (Roads.Active() && Roads.Material(P)==ESurface::Trail) continue;
+            if (Roads.Active() && Roads.Material(P,Launch)==ESurface::Trail) continue;
             AddTree(P);
         }
         UE_LOG(LogTemp,Display,TEXT("Open mountain: %d guide points, %d trunks, start %d"), Line.Num(),Trees.Num(),Spawn);
         return true;
     }
 
-    const FMap& Data()
+    bool FMap::Prepare(const FRideWorld& World,FString& Error)
     {
-        static const FMap Map=[]()
-        {
-            FMap M;
 #if !UE_BUILD_SHIPPING
-            FString Path=FRideWorld::Get().Mesh;
-            if (!Path.IsEmpty())
-            {
-                if (!M.Imported.Load(Path,M.Line))
-                {
-                    M.Imported=FMeshRide{};
-                    FPlatformMisc::RequestExitWithStatus(false,3);
-                    UE_LOG(LogTemp,Error,TEXT("Invalid ride mesh %s"),*Path);
-                }
-                else if (!(Path=FRideWorld::Get().Solids).IsEmpty() && !M.LoadMeshSolids(Path))
-                {
-                    M.Solids.Reset();
-                    FPlatformMisc::RequestExitWithStatus(false,3);
-                    UE_LOG(LogTemp,Error,TEXT("Invalid mesh ride solids %s"),*Path);
-                }
-                return M;
-            }
+        if (!World.Mesh.IsEmpty())
+        {
+            if (!Imported.Load(World.Mesh,Line)) Error=TEXT("Invalid ride mesh ")+World.Mesh;
+            else if (!World.Solids.IsEmpty() && !LoadMeshSolids(World.Solids))
+                Error=TEXT("Invalid mesh ride solids ")+World.Solids;
+            return Error.IsEmpty();
+        }
 #endif
-            if (const FString& Mountain=FRideWorld::Get().Mountain; !Mountain.IsEmpty() &&
-                (!M.Load(Mountain) || !ReadFieldContacts(FRideWorld::Get().Field,M)))
-            {
-                FPlatformMisc::RequestExitWithStatus(false,3);
-                M=FMap{};
-                UE_LOG(LogTemp,Error,TEXT("Invalid terrain, route or field file %s"),*Mountain);
-            }
-            return M;
-        }();
-        return Map;
+        if (!World.Mountain.IsEmpty() && (!Load(World) || !ReadFieldContacts(World.Field,*this)))
+        {
+            Error=TEXT("Invalid terrain, route or field file ")+World.Mountain;
+            return false;
+        }
+        return true;
     }
 }

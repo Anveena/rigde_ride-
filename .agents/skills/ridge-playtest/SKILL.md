@@ -82,6 +82,27 @@ if ($LASTEXITCODE) { throw 'Snapshot audit failed' }
 - [异常轮](../ridge-performance/SKILL.md#实机采样)在独立 UserDir 激活日志类别和检测文件，两席每 60 步共同落盘。只中断本轮进程树，检查 closed.json、interrupted.json 和 safe-步号.pb。临时文件不参与选择。continuous 与 resumed 各自启动，对齐 3000 步内的全部状态、事件、接触、输入和位置。重诊断耗时不作为实机性能结论。
 - result.json 错误和 first.csv 差异均须为空。按 case、step、field 查第一处差异，结合 command.txt、game.log、原始队列及上一个安全步复跑。P08 用 [同版身份约定](../../../Docs/Engineering/Architecture/模拟快照.md) 与 p08.csv 对齐，保留构建和 samples.csv，时长另列。本机跨进程通过不代表双机通过。
 
+## 世界生命周期与连续换图
+
+INT-04 在 Win64 Development 完整包运行。使用引擎 Python、独立 UserDir 和全新批次，先核对上文 INT 与 PHY。脚本按[世界切换接口](../../../Docs/Engineering/Architecture/从启动到落地.md#世界切换与菜单接口)做正常及异常切换，不改发行清单。只在诊断日志类别和隔离标记文件同时有效时采集固定输入样本。
+
+~~~powershell
+$env:UE_59_ROOT=(Get-ItemProperty 'HKCU:/Software/Epic Games/Unreal Engine/Builds').'5.9'
+$py="$env:UE_59_ROOT/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe"
+$pkg=Get-Content Saved/Packages/Win64/Unified/current.txt -First 1
+$out="$PWD/Saved/Reports/Tests/Lifecycle/$(Get-Date -Format yyyyMMdd-HHmmss)"
+$v='Scripts/Validation/test_world_travel.py'
+& $py -I -B -X utf8 -u $v "$out/Run" --package $pkg
+if ($LASTEXITCODE) { throw 'Inspect result.json, game.log and resources.csv' }
+& $py -I -B -X utf8 $v "$out/Audit" --from-raw "$out/Run"
+if ($LASTEXITCODE) { throw 'Travel audit failed' }
+~~~
+
+- ColdSingle 和 ColdSplit 从 CollisionLab 直达，P1 选 Rider11。CycleSingle 和 CycleSplit 各用一个进程，从菜单进入 CollisionLab，返回菜单，进入 RideLab，修改重力并进入接触练习，重赛 RideLab，进入 StylePark，再进 CollisionLab。每轮另进一份新实例名场地并退出。前 2 轮各场地至少骑满 300 步预热，随后 20 轮。最后加载 numeric 与 letters 各百万件并分别退出。
+- 查 game.log 的 TravelRejected 和 TravelVisit，缺文件、末块 CRC、非法出生点、关卡切换后显示块截断、已装配后取消、替换及迟到回调均须安全处理。检查旧世界、候选、Actor 和接触句柄失效，分屏布局、设备、选装与玩家键保留，练习参数和输入清零。逐赛局 CSV 对比 120 步的全席状态、事件、接触与输入计数。真实 ID 单独判重，逐步摘要另用固定诊断键。首差见 first.csv。
+- 每个进程的 Saved/Reports/Tests/Lifecycle/resources.csv 记录资源曲线。核对每次首次访问与退出，映射项清空，原始 mapBytes 回到全新空表 emptyBytes，实例装配的名称数与字节增量均为零。检查预热后相同阶段的全局名称池、Actor、组件、对象数、工作集、进程提交量、分配器在用字节与 DXGI 本地显存，追查持续增长。对照 TravelName 查新增名称，再比对每轮新名称场地装配前、首次访问和退出后的记录。结合 inventory.csv 首尾键、WorldCapacity 与每轮数据判定。功能诊断不作呈现性能结论。
+- 对照 command.txt、run.json 与 BuildInfo，按相同输入在新目录重跑。自动化设备与真实手柄分列。G22 接入流送后重跑本组。
+
 ## 专项练习
 
 - 在 [StylePark](../../../Docs/Maps/StylePark/StylePark.md) 分别测主动跳、自然离地、中断、连续收招和双人计分。按[输入表](../../../Docs/Game/花式输入与体能.md)核对动作 ID、时序和落地。混合坡用 V 或十字键上换装，十字键下倒带。确认切换只影响本席，保留速度、体力、分数并重查支撑。

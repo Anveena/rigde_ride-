@@ -84,7 +84,7 @@ namespace
     }
 }
 
-void ObjectDisplay::Build(UWorld& World,UMaterialInterface* Material,TArray<TWeakObjectPtr<AActor>>& Actors)
+bool ObjectDisplay::Build(UWorld& World,UMaterialInterface* Material,TArray<TWeakObjectPtr<AActor>>& Actors)
 {
     RIDGE_PHASE(Display);
     // All models currently use their mesh materials and the same visibility policy.
@@ -104,8 +104,9 @@ void ObjectDisplay::Build(UWorld& World,UMaterialInterface* Material,TArray<TWea
     for (const auto& Group : Groups)
     {
         if (auto* Actor=Models(World,Group.Key,Group.Value)) Actors.Add(Actor);
-        else UE_LOG(LogTemp,Error,TEXT("Invalid object visual %s"),*Group.Key);
+        else return false;
     }
+    return true;
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

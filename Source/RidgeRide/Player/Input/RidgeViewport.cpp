@@ -80,6 +80,7 @@ void URidgeViewport::Init(FWorldContext& WorldContext, UGameInstance* OwningGame
 
 void URidgeViewport::DetachViewportClient()
 {
+    Travel.Shutdown();
     CloseFrontEnd();
     IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().Remove(ConnectionHandle);
     Super::DetachViewportClient();
@@ -99,6 +100,8 @@ void URidgeViewport::LostFocus(FViewport* InViewport)
 void URidgeViewport::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    Travel.Pump(*this);
+    if (Travel.Busy()) return;
     if (!FrontEnd || Page != ERidgeMenuPage::Selection)
     {
         return;
@@ -145,6 +148,7 @@ bool URidgeViewport::CanUseMouseCamera() const
 
 bool URidgeViewport::InputKey(const FInputKeyEventArgs& Args)
 {
+    if (Travel.Busy()) return true;
     if (IsStaleInput(Args)) return true;
     if (FrontEnd) return HandleMenuKey(Args);
 
@@ -355,6 +359,7 @@ bool URidgeViewport::HandleRideKey(const FInputKeyEventArgs& Args)
 
 bool URidgeViewport::InputAxis(const FInputKeyEventArgs& Args)
 {
+    if (Travel.Busy()) return true;
     if (IsStaleInput(Args)) return true;
     if (FrontEnd)
     {
@@ -901,6 +906,16 @@ void URidgeViewport::QuickStart()
     StartRide(true);
 }
 
+void URidgeViewport::ResumeRide()
+{
+    bDualRide=FRidgeLaunch::Get().Quick==2;
+    if (!bDualRide) Seats.ReleaseSecond();
+    if (!Seats.HasKeyboard() && !Seats.Pad(0).IsValid()) ClaimKeyboard();
+    StartRide(true);
+    if (Travel.State()==ERideTravel::Starting)
+        Travel.Recover(TEXT("Cannot initialize local riders"));
+}
+
 void URidgeViewport::StartRide(bool Quick)
 {
     if (!Quick && !CanStartRide())
@@ -913,12 +928,20 @@ void URidgeViewport::StartRide(bool Quick)
     {
         return;
     }
+    if (FRidgeLaunch::Get().MenuOnly)
+    {
+        auto Target=Travel.Home;
+        Target.Players=bDualRide ? 2 : 1;
+        Travel.Load(Target);
+        return;
+    }
     if (bDualRide && Instance->GetLocalPlayers().Num() == 1)
     {
         FString Error;
         if (!Instance->CreateLocalPlayer(-1, Error, true))
         {
-            if (Quick) FPlatformMisc::RequestExitWithStatus(false,4);
+            if (Travel.State()==ERideTravel::Starting) Travel.Recover(Error);
+            else if (Quick) FPlatformMisc::RequestExitWithStatus(false,4);
             StartError = FText::FromString(TEXT("第二位玩家加入失败，请重试。"));
             UE_LOG(LogTemp, Warning, TEXT("Ridge menu could not start rider 2: %s"), *Error);
             RefreshFrontEnd();
@@ -936,6 +959,11 @@ void URidgeViewport::StartRide(bool Quick)
                 GetBikeChoice(Selections[Seat].Bike).Name,
                 Selections[Seat].Rig == ERideRig::Bike ? FString() : Selections[Seat].EquipmentChoice().Name,
                 Selections[Seat].Rig);
+        }
+        else if (Travel.State()==ERideTravel::Starting)
+        {
+            Travel.Recover(TEXT("Missing local rider"));
+            return;
         }
         if (const ULocalPlayer* Player = Instance->GetLocalPlayers()[Seat])
         {

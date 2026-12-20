@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Integration/RideInputFixture.h"
 #include "Tests/Integration/SnapshotProbe.h"
+#include "Tests/Integration/TravelSample.h"
 #endif
 #include "World/Environment/ObjectDisplay.h"
 #include "Simulation/Common/RideUnits.h"
@@ -33,9 +34,28 @@ ARidgeGameMode::ARidgeGameMode()
     BlockMaterial = Shape.Object;
 }
 
+void ARidgeGameMode::InitGame(const FString& MapName,const FString& Options,FString& ErrorMessage)
+{
+    if (auto* View=Cast<URidgeViewport>(GetGameInstance()->GetGameViewportClient()))
+        View->Travel.Install(*GetWorld());
+    Super::InitGame(MapName,Options,ErrorMessage);
+}
+
 void ARidgeGameMode::StartPlay()
 {
     const auto& Launch=FRidgeLaunch::Get();
+    auto* Viewport=Cast<URidgeViewport>(GetGameInstance()->GetGameViewportClient());
+    if (Launch.MenuOnly)
+    {
+        Super::StartPlay();
+        if (Viewport)
+        {
+            auto& Travel=Viewport->Travel;
+            Travel.Phase=Travel.Error().IsEmpty() ? ERideTravel::Menu : ERideTravel::Failed;
+            Viewport->BeginFrontEnd();
+        }
+        return;
+    }
     if (Launch.Options==TEXT("help") || !Launch.Error.IsEmpty() ||
         !RideSurface::Ready())
     {
@@ -59,10 +79,25 @@ void ARidgeGameMode::StartPlay()
         }
     }
     UWorld& World = *GetWorld();
-    BuildScene(World);
+    if (!BuildScene(World))
+    {
+        Super::StartPlay();
+        const FString Reason=TEXT("Invalid field geometry or object visual ")+Launch.Scene;
+        if (Viewport && Viewport->Travel.State()==ERideTravel::Starting)
+            Viewport->Travel.Recover(Reason);
+        else
+        {
+            UE_LOG(LogTemp,Error,TEXT("%s"),*Reason);
+            FPlatformMisc::RequestExitWithStatus(false,3);
+        }
+        return;
+    }
     Super::StartPlay();
-    URidgeViewport* Viewport = Cast<URidgeViewport>(GetGameInstance()->GetGameViewportClient());
-    if (Viewport && Launch.Quick)
+    if (Viewport && Viewport->Travel.State()==ERideTravel::Starting)
+    {
+        Viewport->ResumeRide();
+    }
+    else if (Viewport && Launch.Quick)
     {
         Viewport->QuickStart();
     }
@@ -78,6 +113,7 @@ void ARidgeGameMode::StartPlay()
     }
     else if (Viewport)
     {
+        Viewport->Travel.Phase=ERideTravel::Menu;
         Viewport->BeginFrontEnd();
     }
     else
@@ -138,6 +174,11 @@ void ARidgeGameMode::BeginRidePrototype()
             ++Seat;
         }
     }
+    if (Viewport)
+    {
+        Viewport->Travel.Home.Players=GetGameInstance()->GetLocalPlayers().Num();
+        Viewport->Travel.Started();
+    }
     // A rejected second stream must never publish a partially ready session.
     Seat=0;
     for (const auto& Rider : Riders)
@@ -154,6 +195,7 @@ void ARidgeGameMode::BeginRidePrototype()
     TArray<FBikeSimulation*,TInlineAllocator<16>> Participants;
     for (const auto& Rider : Riders) if (Rider.IsValid()) Participants.Add(&Rider->GetSimulation());
     FSnapshotProbe::Start(Participants,Clock,RideStartCycles);
+    TravelSample=FTravelSample::Start(Viewport,Participants,RideStartCycles);
 #endif
 }
 
@@ -165,6 +207,7 @@ void ARidgeGameMode::SaveTraces(const TCHAR* Reason)
 void ARidgeGameMode::EndPlay(const EEndPlayReason::Type Reason)
 {
 #if WITH_DEV_AUTOMATION_TESTS
+    TravelSample.Reset();
     RideBaseline::Finish();
 #endif
     if (FRidgeLaunch::Get().Record) SaveTraces(TEXT("end"));
@@ -280,6 +323,11 @@ void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bik
     TArray<FRideInteraction>* Audit=nullptr;
 #if WITH_DEV_AUTOMATION_TESTS
     Audit=FSnapshotProbe::BeginStep();
+    if (TravelSample)
+    {
+        TravelSample->Interactions.Reset();
+        Audit=&TravelSample->Interactions;
+    }
 #endif
     FBikeInteractions::Resolve(Bikes,Nearby,Audit);
     for (int32 Seat=0;Seat<FMath::Min(Traces.Num(),Bikes.Num());++Seat)
@@ -287,6 +335,7 @@ void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bik
 #if WITH_DEV_AUTOMATION_TESTS
     RideBaseline::EndStep(Bikes);
     FSnapshotProbe::Step(Bikes,Clock);
+    if (TravelSample && TravelSample->Record(Bikes,Clock)) TravelSample.Reset();
 #endif
 
     for (int32 Seat = 0; Seat < FMath::Min(Traces.Num(), Bikes.Num()); ++Seat)
@@ -325,7 +374,7 @@ bool ARidgeGameMode::IsThreatened(const ARidgeBike* Target) const
 
 void ARidgeGameMode::RestartPlayer(AController* NewPlayer)
 {
-    if (!IsValid(NewPlayer))
+    if (!IsValid(NewPlayer) || FRidgeLaunch::Get().MenuOnly)
     {
         return;
     }

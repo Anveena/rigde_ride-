@@ -6,6 +6,8 @@
 #include "World/Trails/MountainTrails.h"
 #include "Simulation/Bike/BikeInteractions.h"
 
+struct FRideWorld;
+
 namespace MountainMap
 {
     // ALP1 stores each vertex as a height in cm followed by four color bytes.
@@ -42,13 +44,14 @@ namespace MountainMap
         void AddTree(const FVector& P) { Cells.FindOrAdd(Cell(P)).Add(Trees.Add(P)); }
 
         RideSurface::FSurface At(double X, double Y) const;
-        bool Load(const FString& Path);
+        bool Load(const FRideWorld& World);
+        bool Prepare(const FRideWorld& World,FString& Error);
 #if !UE_BUILD_SHIPPING
         bool LoadMeshSolids(const FString& File);
 #endif
 
     private:
-        bool LoadLayers(uint32 TerrainCRC);
+        bool LoadLayers(const FRideWorld& World,uint32 TerrainCRC);
     };
 
     const FMap& Data();

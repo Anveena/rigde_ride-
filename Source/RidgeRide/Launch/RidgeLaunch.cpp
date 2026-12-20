@@ -133,15 +133,7 @@ namespace
 
     void FLaunchParser::ReadMode()
     {
-        Config.ModeName = Take(TEXT("mode"), Config.ModeName);
-        if (Config.ModeName == TEXT("physics_lab")) Config.Mode = ERideMode::PhysicsLab;
-        else if (Config.ModeName == TEXT("trick_practice")) Config.Mode = ERideMode::TrickPractice;
-        else if (Config.ModeName == TEXT("speed_test")) Config.Mode = ERideMode::SpeedTest;
-        else if (Config.ModeName == TEXT("contact_practice")) Config.Mode = ERideMode::ContactPractice;
-        else if (Config.ModeName != TEXT("free")) Config.Error = TEXT("Unknown --mode ") + Config.ModeName;
-#if UE_BUILD_SHIPPING
-        if (Config.LabTools()) Config.Error = TEXT("Physics lab requires a development build");
-#endif
+        Config.SetMode(Take(TEXT("mode"), Config.ModeName));
     }
 
     void FLaunchParser::ReadStart()
@@ -251,22 +243,18 @@ FRidgeLaunch FRidgeLaunch::Parse(const TCHAR* Line)
     return FLaunchParser().Parse(Line);
 }
 
-const FRidgeLaunch& FRidgeLaunch::Get()
+void FRidgeLaunch::SetMode(const FString& Name)
 {
-    static const FRidgeLaunch Config=[]()
-    {
-        auto C=Parse(FCommandLine::Get());
-        // A deferred engine exit alone does not prevent StartPlay from creating seats.
-        if (C.Error.IsEmpty()) C.Error=FRideInputStream::Preflight(C);
-        if (!C.Error.IsEmpty())
-        {
-            FRidgeLaunch Rejected;
-            Rejected.Error=C.Error;
-            return Rejected;
-        }
-        return C;
-    }();
-    return Config;
+    ModeName=Name;
+    if (ModeName == TEXT("physics_lab")) Mode = ERideMode::PhysicsLab;
+    else if (ModeName == TEXT("trick_practice")) Mode = ERideMode::TrickPractice;
+    else if (ModeName == TEXT("speed_test")) Mode = ERideMode::SpeedTest;
+    else if (ModeName == TEXT("contact_practice")) Mode = ERideMode::ContactPractice;
+    else if (ModeName == TEXT("free")) Mode=ERideMode::Free;
+    else Error = TEXT("Unknown --mode ") + ModeName;
+#if UE_BUILD_SHIPPING
+    if (LabTools()) Error = TEXT("Physics lab requires a development build");
+#endif
 }
 
 void FRidgeLaunch::Initialize()

@@ -90,7 +90,7 @@ int32 UBakeRideFieldCommandlet::Main(const FString& Params)
     if (!FParse::Value(*Params,TEXT("Recipe="),Recipe) || (Recipe!=TEXT("layered") && Recipe!=TEXT("woodland"))) return 1;
     const auto& World=FRideWorld::Get();
     MountainMap::FFieldBake M;
-    if (World.Mountain.IsEmpty() || World.Field.IsEmpty() || !M.Load(World.Mountain)) return 2;
+    if (World.Mountain.IsEmpty() || World.Field.IsEmpty() || !M.Load(World)) return 2;
     const int32 Initial=M.Trees.Num();
     const bool Alpine=Recipe==TEXT("layered");
     if (Alpine)
