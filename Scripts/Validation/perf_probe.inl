@@ -22,6 +22,7 @@ namespace RidePerformance
     static double Now() { return FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()); }
     static FString Folder;
     static bool Diagnostic;
+    static double RideOrigin;
     static void Write(const TCHAR* Name, const FString& Text, bool Append=false)
     {
         if (!FFileHelper::SaveStringToFile(Text, *(Folder/Name), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
@@ -177,7 +178,7 @@ namespace RidePerformance
     static FString InputLine(const FInput& I)
     {
         return FString::Printf(TEXT("%llu,%.17g,%d,%llu,%.17g,%d,%.9g\n"),I.At.Frame,I.At.Time,I.At.Seat,
-            I.At.Index,I.Event.Time,int32(I.Event.Action),double(I.Event.Value));
+            I.At.Index,RideOrigin+(I.Event.Capture>=0. ? I.Event.Capture : I.Event.Time),int32(I.Event.Action),double(I.Event.Value));
     }
     static void Sample(int32 Seat, const FBikeSimulation& Sim)
     {
@@ -229,11 +230,12 @@ namespace RidePerformance
     }
     static void Start(int32 Seat, double Origin)
     {
+        RideOrigin=Origin;
         if (Folder.IsEmpty())
         {
             Folder=FPaths::ProjectSavedDir()/TEXT("Reports/Tests/Performance");
             IFileManager::Get().MakeDirectory(*Folder,true);
-            Diagnostic=FRidgeLaunch::Get().Record || FParse::Param(FCommandLine::Get(),TEXT("forcelogflush"));
+            Diagnostic=FParse::Param(FCommandLine::Get(),TEXT("forcelogflush"));
             Write(TEXT("start.csv"),TEXT("seat,origin\n"));
             if (Diagnostic)
             {

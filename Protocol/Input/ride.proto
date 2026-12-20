@@ -1,0 +1,29 @@
+syntax = "proto2";
+package ridge.input;
+
+// All times are binary64 seconds relative to this ride, never machine uptime.
+message Event {
+  required uint64 sequence = 1;
+  required double captured = 2;
+  required double logical = 3;
+  required uint64 consumed_step = 4;
+  required uint32 action = 5;
+  required float value = 6;
+}
+
+message Header {
+  required uint32 version = 1;
+  required string build = 2;
+  required string content = 3;
+  required string initial = 4;
+  required uint32 seat = 5;
+  required string session = 6;
+}
+
+// The writer appends successive protobuf fragments. Only a closed stream
+// has the final fixed-width field, including recordings with no inputs.
+message Recording {
+  required Header header = 1;
+  repeated Event events = 2;
+  required fixed64 count = 3;
+}

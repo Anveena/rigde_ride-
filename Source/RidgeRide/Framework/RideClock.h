@@ -11,13 +11,14 @@ public:
 
     void Start(double Now)
     {
+        bRunning = true;
         Origin = SimAnchor = WallAnchor = Now;
         Rate = 1.;
         Index = 0;
         PresentationAlpha = 0.;
     }
 
-    bool Running() const { return Origin != 0.; }
+    bool Running() const { return bRunning; }
     double StartTime() const { return Origin; }
     double PlaybackRate() const { return Rate; }
     uint64 StepIndex() const { return Index; }
@@ -58,6 +59,7 @@ private:
         Rate = NewRate;
     }
 
+    bool bRunning = false;
     double StepSeconds;
     double Origin = 0.;
     double SimAnchor = 0.;

@@ -1,5 +1,6 @@
 #include "RidgeLaunch.h"
 #include "Debug/RideBaseline.h"
+#include "Debug/RideInputStream.h"
 #include "Simulation/Common/RideUnits.h"
 #include "Misc/CommandLine.h"
 #include "RidgeScenes.h"
@@ -255,6 +256,8 @@ const FRidgeLaunch& FRidgeLaunch::Get()
     static const FRidgeLaunch Config=[]()
     {
         auto C=Parse(FCommandLine::Get());
+        // A deferred engine exit alone does not prevent StartPlay from creating seats.
+        if (C.Error.IsEmpty()) C.Error=FRideInputStream::Preflight(C);
         if (!C.Error.IsEmpty())
         {
             FRidgeLaunch Rejected;

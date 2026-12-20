@@ -7,7 +7,7 @@ def instrument(source: str) -> str:
     patches = (
         ('#include "RideTrace.h"', '#include "Debug/RideTrace.h"'),
         ('#include "HAL/FileManager.h"', '#include "HAL/FileManager.h"\n' + probe + '\n'),
-        ('    Seat=LocalSeat;', '    Seat=LocalSeat;\n    RidePerformance::Start(Seat,Origin);'),
+        ('    Seat=LocalSeat;', '    Seat=LocalSeat;\n    RidePerformance::Start(Seat,FPlatformTime::ToSeconds64(StartCycles));'),
         ('    LastStep=Step;', '    LastStep=Step;\n    RidePerformance::Sample(Seat,Sim);'),
     )
     for anchor, replacement in patches:

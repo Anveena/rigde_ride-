@@ -9,7 +9,7 @@
 #include "Simulation/Common/RideUnits.h"
 
 // Keep both retained P4 and P5 clocks alongside the live replay precision checks.
-// The product clock and all physics parameters remain untouched.
+// Zero is the relative clock. Positive epochs retain the historical rounding controls.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FContactClockTest,"RidgeRide.Optimization.Clock",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FContactClockTest::RunTest(const FString&)
@@ -18,8 +18,8 @@ bool FContactClockTest::RunTest(const FString&)
     const FRideTuning Tuning;
     const bool Empty=FRideWorld::Get().Contacts.Bodies.IsEmpty();
     const bool Calibrated=RideBaseline::PrepareCounters();
-    // Replay uses absolute QPC seconds. Include shorter uptimes as well as P4/P5.
-    for (int32 Origin : {256,512,1024,2048,4096,8192,16384,32768,90000,140000,262144,524288})
+    // Preserve every old absolute-clock control alongside the new ride-local origin.
+    for (int32 Origin : {0,256,512,1024,2048,4096,8192,16384,32768,90000,140000,262144,524288})
     for (int32 Seats : {1,2})
     {
         FString Rows=TEXT("step,seat,index,x_cm,y_cm,z_cm,speed_cm_s,vz_cm_s,yaw_deg,grounded\n");

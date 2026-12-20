@@ -6,6 +6,9 @@
 #include "World/Terrain/RideSurface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Tests/Integration/RideInputFixture.h"
+#endif
 #include "HAL/FileManager.h"
 
 namespace
@@ -17,9 +20,9 @@ namespace
             TEXT("Sprint"),TEXT("Tuck"),TEXT("PadBottom"),TEXT("PadTop"),TEXT("PadLeft"),TEXT("PadRight"),TEXT("Jump"),
             TEXT("Drift"),TEXT("PadJump"),TEXT("PadThrow"),TEXT("PadBrake"),TEXT("PadPedal"),TEXT("LB"),TEXT("LT"),TEXT("RB"),
             TEXT("RT"),TEXT("Y"),TEXT("X"),TEXT("AttackLeft"),TEXT("AttackRight"),TEXT("Toss"),TEXT("Reset"),TEXT("Clear"),
-            TEXT("PreviewFall"),TEXT("PreviewHelmet"),TEXT("NextRig"),TEXT("SwitchStance"),TEXT("NextStation"),TEXT("Rewind")
+            TEXT("PreviewFall"),TEXT("PreviewHelmet"),TEXT("NextRig"),TEXT("SwitchStance"),TEXT("NextStation"),TEXT("Rewind"),TEXT("Suspend")
         };
-        static_assert(UE_ARRAY_COUNT(Names)==int32(ERideAction::Rewind)+1);
+        static_assert(UE_ARRAY_COUNT(Names)==int32(ERideAction::Suspend)+1);
         return Names[int32(Action)];
     }
 
@@ -34,7 +37,7 @@ namespace
         return Kind>=0 && Kind<int32(UE_ARRAY_COUNT(Kinds)) ? Kinds[Kind] : Kinds[0];
     }
 
-    bool LoadInputs(FBikeSimulation& Sim, const FString& Path, double Origin)
+    bool LoadLegacy(FBikeSimulation& Sim, const FString& Path)
     {
         TArray<FString> Lines;
         if (IFileManager::Get().FileSize(*Path)>32*1024*1024 || !FFileHelper::LoadFileToStringArray(Lines,*Path) ||
@@ -51,19 +54,28 @@ namespace
                 !LexTryParseString(Step,*Fields[0]) || !Step || Step<Previous || Step>100000000 ||
                 !LexTryParseString(Action,*Fields[1]) || Action<0 || Action>int32(ERideAction::Rewind) ||
                 !LexTryParseString(Value,*Fields[2]) || !FMath::IsFinite(Value)) return false;
-            // Mid-step timestamps preserve consumption order despite floating point round-off.
-            Sim.Enqueue({Origin+(Step-.5)*FBikeSimulation::Step,ERideAction(Action),Value});
+            // Old CSV has only a step. Preserve its convention without inventing a capture timestamp.
+            Sim.Enqueue({(Step-.5)*FBikeSimulation::Step,ERideAction(Action),Value,-1.});
             Previous=Step;
         }
         Sim.ReplayInput=true;
-        UE_LOG(LogTemp,Display,TEXT("RidgeReplay %d events from %s"),Lines.Num()-1,*Path);
+        UE_LOG(LogTemp,Display,TEXT("RidgeReplay %d events legacy step-only from %s"),Lines.Num()-1,*Path);
         return true;
     }
 }
 
-void FRideTrace::Start(FBikeSimulation& Sim, int32 LocalSeat, double Origin)
+bool FRideTrace::Fail(const TCHAR* Reason)
+{
+    Failed=true;
+    UE_LOG(LogTemp,Error,TEXT("%s P%d %s"),Reason,Seat,*Folder);
+    FPlatformMisc::RequestExitWithStatus(false,5);
+    return false;
+}
+
+bool FRideTrace::Start(FBikeSimulation& Sim, int32 LocalSeat, uint64 StartCycles, const FString& Session)
 {
     *this=FRideTrace{};
+    WallStart=StartCycles;
     Seat=LocalSeat;
     const auto& C=FRidgeLaunch::Get();
     ActiveSpawn=C.Spawn;
@@ -71,36 +83,83 @@ void FRideTrace::Start(FBikeSimulation& Sim, int32 LocalSeat, double Origin)
     Folder=FPaths::ProjectSavedDir()/TEXT("Reports/Tests/Ride")/
         FString::Printf(TEXT("%s-P%d-%s"),*C.Scene,Seat,*FGuid::NewGuid().ToString(EGuidFormats::Digits));
     Sim.CaptureInput=true;
+    Sim.ConsumedInputs.Reserve(64);
+#if WITH_DEV_AUTOMATION_TESTS
+    Audit=FRideInputFixture::Enabled();
+    if (Audit)
+    {
+        Consumed=TEXT("step,sequence,capture,time,action,value,held,commit\n");
+        Detail=TEXT("step,takeoff,landing,grounded,vz,x,y,z,charge,body,hit,part,contact,impact,crash,phase,speed,yaw,front,rear,height,nx,ny,nz,magnitude,energy,stability,chord,score\n");
+    }
+#endif
     if (C.Record)
     {
-        IFileManager::Get().MakeDirectory(*Folder,true);
-        InputFile=Folder/TEXT("inputs.csv");
-        Pending=TEXT("step,action,value\n");
-        Flush();
-        UE_LOG(LogTemp,Display,TEXT("RidgeRecord P%d %s"),Seat,*InputFile);
+        const FString Path=Folder/TEXT("inputs.pb");
+        if (!IFileManager::Get().MakeDirectory(*Folder,true) || !Stream.Open(Path,Seat,Session,Sim))
+            return Fail(TEXT("Cannot open input recording"));
+        UE_LOG(LogTemp,Display,TEXT("RidgeRecord P%d %s"),Seat,*Path);
     }
     if (!C.Replay.IsEmpty())
     {
-        FString Path=C.Replay.Replace(TEXT("{seat}"),*FString::FromInt(Seat));
-        if (!LoadInputs(Sim,Path,Origin))
+        const FString Path=C.Replay.Replace(TEXT("{seat}"),*FString::FromInt(Seat));
+        if (Path.EndsWith(TEXT(".csv")))
         {
-            UE_LOG(LogTemp,Error,TEXT("Invalid replay file %s"),*Path);
-            FPlatformMisc::RequestExitWithStatus(false,5);
+            if (!LoadLegacy(Sim,Path)) return Fail(TEXT("Invalid replay CSV"));
+        }
+        else
+        {
+            if (!FRideInputStream::Load(Path,Seat,Sim)) return Fail(TEXT("Invalid replay identity or input"));
+            UE_LOG(LogTemp,Display,TEXT("RidgeReplay PB P%d from %s"),Seat,*Path);
         }
     }
+    return true;
+}
+
+// Included in the allocation hook and step timer. Formatting and disk IO stay outside.
+void FRideTrace::Capture(const FBikeSimulation& Sim)
+{
+    if (!Failed && Stream.Active() && !Sim.ConsumedInputs.IsEmpty() && Sim.GetStepIndex()!=LastStep &&
+        !Stream.Append(Sim.ConsumedInputs)) Fail(TEXT("Input recording overflow or invalid event"));
 }
 
 void FRideTrace::Flush()
 {
-    if (InputFile.IsEmpty() || Pending.IsEmpty()) return;
-    if (!FFileHelper::SaveStringToFile(Pending,*InputFile,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
-        &IFileManager::Get(),FILEWRITE_Append))
-    {
-        UE_LOG(LogTemp,Error,TEXT("Cannot write trace %s"),*InputFile);
-        InputFile.Reset();
-    }
-    Pending.Reset();
+    FlushedStep=LastStep;
+    if (!Failed && !Stream.Flush(false)) Fail(TEXT("Cannot write input recording"));
 }
+
+void FRideTrace::Close()
+{
+    if (!Failed && !Stream.Flush(true)) Fail(TEXT("Cannot finish input recording"));
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Audit)
+    {
+        IFileManager::Get().MakeDirectory(*Folder,true);
+        const auto Encoding=FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM;
+        if (!FFileHelper::SaveStringToFile(Consumed,*(Folder/TEXT("consumed.csv")),Encoding) ||
+            !FFileHelper::SaveStringToFile(Detail,*(Folder/TEXT("detail.csv")),Encoding))
+            Fail(TEXT("Cannot save input audit"));
+    }
+#endif
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+void FRideTrace::AuditStep(const FBikeSimulation& Sim)
+{
+    const double Commit=FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-WallStart);
+    for (const auto& E : Sim.ConsumedInputs)
+        Consumed+=FString::Printf(TEXT("%llu,%llu,%.17g,%.17g,%d,%.17g,%.17g,%.17g\n"),
+            E.ConsumedStep,E.Sequence,E.Capture,E.Time,int32(E.Action),double(E.Value),E.ReleasedHold,Commit);
+    const auto& S=Sim.GetState();
+    const auto& H=S.WorldHit;
+    Detail+=FString::Printf(TEXT("%llu,%llu,%llu,%d,%.17g,%.17g,%.17g,%.17g,%.17g,%d,%llu,%s,%llu,%llu,%llu,%d,")
+        TEXT("%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%d,%d\n"),
+        LastStep,S.TakeoffStep,S.LandingStep,int32(S.bGrounded),S.VerticalSpeed,S.Position.X,S.Position.Y,S.Position.Z,
+        S.JumpCharge,H.Body,H.Step,*H.Part.ToString(),S.ContactStep,S.Impact.Step,S.CrashStep,int32(S.Recovery.Phase),
+        S.Speed,S.TravelYaw,S.Support.FrontGap,S.Support.RearGap,S.Support.Height,H.Normal.X,H.Normal.Y,H.Normal.Z,
+        H.Magnitude,S.Energy,S.Stability,int32(S.InputChord),S.TrickScore);
+}
+#endif
 
 void FRideTrace::Event(const FString& Message)
 {
@@ -116,6 +175,9 @@ void FRideTrace::Sample(FBikeSimulation& Sim)
     const uint64 Step=Sim.GetStepIndex();
     if (!Step || Step==LastStep) return;
     LastStep=Step;
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Audit) AuditStep(Sim);
+#endif
     const auto& S=Sim.GetState();
     const auto& Prev=Sim.GetPreviousState();
     const FFrame Frame{Step,S.Position,S.Speed,S.VerticalSpeed,S.Support.Height,S.Support.FrontGap,
@@ -127,10 +189,8 @@ void FRideTrace::Sample(FBikeSimulation& Sim)
     for (const auto& Input : Sim.ConsumedInputs)
     {
         LastInput=FString::Printf(TEXT("#%llu %s = %.3f"),Step,ActionName(Input.Action),Input.Value);
-        if (!InputFile.IsEmpty()) Pending+=FString::Printf(TEXT("%llu,%d,%.9g\n"),Step,int32(Input.Action),Input.Value);
     }
     Sim.ConsumedInputs.Reset();
-    if (!(Step%120)) Flush();
     auto Where=[&]() { return FString::Printf(TEXT("#%llu @ %.2f %.2f %.2fm"),Step,RideUnits::ToMeters(S.Position.X),RideUnits::ToMeters(S.Position.Y),RideUnits::ToMeters(S.Position.Z)); };
     if (Step==S.TakeoffStep && !Sim.IsRewinding())
     {

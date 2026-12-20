@@ -11,6 +11,7 @@ struct FRidgeLaunch
     FString Map, StudyKit;
     FRideWorld World;
     FString Spawn = TEXT("Start"), DebugPage = TEXT("physics"), Replay;
+    FString ReplaySession;
     FString Rider[2], Vehicle[2];
     int32 Quick = 0, Fps = 0;
     bool DirectSession=false;

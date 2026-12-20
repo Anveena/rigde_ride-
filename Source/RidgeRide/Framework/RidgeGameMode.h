@@ -75,6 +75,7 @@ private:
     TObjectPtr<UMaterialInterface> BlockMaterial;
 
     TArray<TWeakObjectPtr<ARidgeBike>> Riders;
+    uint64 RideStartCycles=0;
     FRideClock Clock{FBikeSimulation::Step};
     void CyclePractice(RidePractice::EGroup Group);
     void ClearPracticeActors();

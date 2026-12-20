@@ -177,7 +177,7 @@ bool FSlopeCameraTest::RunTest(const FString& Parameters)
     for (int32 I = 0; I < 3; ++I) RidgeClientInput::Press(*View, Keys, EKeys::F1);
     if (FParse::Param(FCommandLine::Get(), TEXT("RidgeClose"))) Rider->ZoomLook(5.);
     // Coast down the 45% lane and turn back up it without touching the camera.
-    const double Now = FPlatformTime::ToSeconds64(FPlatformTime::Cycles64());
+    const double Now = View->InputTime();
     Rider->SubmitInput({Now + 2.7, ERideAction::SteerLeft, 1.f});
     Rider->SubmitInput({Now + 3.15, ERideAction::SteerLeft, 0.f});
     Rider->SubmitInput({Now + 3.9, ERideAction::SteerRight, 1.f});

@@ -114,7 +114,7 @@ bool FRideLabFlightViewTest::RunTest(const FString& Parameters)
         // Pull up briefly, then let the bike settle before touchdown.
         if (++Frames == 1)
         {
-            const double Now = FPlatformTime::ToSeconds64(FPlatformTime::Cycles64());
+            const double Now = View->InputTime();
             if (Flip) StyleTest::Chord(Rider->GetSimulation(), Now, Forward ? 66 : 65);
             else
             {
@@ -303,7 +303,7 @@ bool FRideLabSplitOrbitTest::RunTest(const FString& Parameters)
                     }
                     else
                     {
-                        StyleTest::Chord(Rider->GetSimulation(), FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()), 65);
+                        StyleTest::Chord(Rider->GetSimulation(), View->InputTime(), 65);
                     }
                 }
                 if (!Run.Inverted && FMath::Abs(State.Flip) >= 160.)

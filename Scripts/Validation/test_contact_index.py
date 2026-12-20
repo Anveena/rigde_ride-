@@ -15,10 +15,17 @@ CLOCKS = (256,512,1024,2048,4096,8192,16384,32768,90000,140000,262144,524288)
 
 
 def check_live_clock(dest, clocks, case, seats, start, end):
-    # Windows perf_counter and the game both measure absolute QPC seconds.
-    # A launch spanning a power of two cannot identify a single precision.
-    require(math.frexp(start)[1] == math.frexp(end)[1], f"QPC boundary during {dest}")
-    origin, = (t for t in CLOCKS if math.frexp(t)[1] == math.frexp(start)[1])
+    log = (dest/"game.log").read_text(encoding="utf-8-sig")
+    if "legacy step-only from" in log:
+        # The relative runtime has one exact control across QPC precision bins.
+        require(log.count("legacy step-only from") == seats, f"legacy inputs {dest}")
+        origin = 0
+        if not (clocks / case / "Saved" / f"clock-0-{seats}.csv").exists():
+            clocks = base.ROOT / "Saved/Reports/Tests/Input/G16/InputG1603/Clock"
+    else:
+        # Historical builds add their absolute QPC epoch before consuming input.
+        require(math.frexp(start)[1] == math.frexp(end)[1], f"QPC boundary during {dest}")
+        origin, = (t for t in CLOCKS if math.frexp(t)[1] == math.frexp(start)[1])
     reference = clocks / case / "Saved" / f"clock-{origin}-{seats}.csv"
     expected = read_table(reference)
     actual = read_table(dest / "Saved/Reports/Tests/WorldData/states.csv")[:base.END*seats]
@@ -54,10 +61,11 @@ def exercise(package,report,control_dir=None):
                                             "-TestExit=Automation Test Queue Empty"])
             require(log.count("Result={Success}")==len(tests),str(dest))
             for seats in (1,2):
-                for clock in CLOCKS:
+                relative = (dest/"Saved"/f"clock-0-{seats}.csv").exists()
+                for clock in ((0, *CLOCKS) if relative else CLOCKS):
                     suffix = f"{clock}-{seats}.csv"
                     contacts = read_table(dest/"Saved"/("contact-"+suffix))
-                    if control_dir:
+                    if control_dir and (clock or (control_dir/case/"Saved"/("clock-"+suffix)).exists()):
                         for kind in ("clock-", "contact-"):
                             name = kind+suffix
                             before = read_table(control_dir/case/"Saved"/name)

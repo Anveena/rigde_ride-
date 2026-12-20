@@ -145,7 +145,7 @@ def events(log, seats):
     return "\n".join(result)
 
 
-def measure(dest, case, seats, rep, visuals, log, *, events_dir=None):
+def measure(dest, case, seats, rep, visuals, log, *, events_dir=None, event_reader=events):
     root = dest / "Saved/Reports/Tests/WorldData"
     load, = read_table(root / "load.csv")
     actors = {"real":12, "empty":0, "uniform":2, "dense":2}[case]
@@ -162,7 +162,7 @@ def measure(dest, case, seats, rep, visuals, log, *, events_dir=None):
     for i, state in enumerate(states):
         require(int(state["step"]) == int(state["index"]) == 1+i//seats and
                 int(state["seat"]) == 1+i%seats and all(math.isfinite(float(v)) for v in state.values()), str(dest))
-    timeline = events(log, seats)
+    timeline = event_reader(log, seats)
     ((events_dir or dest) / "events.txt").write_text(timeline, encoding="utf8")
     ticks = [int(f["steps"]) for f in frames]
     require(ticks == sorted(ticks) and ticks[-1] >= END, "Incomplete viewport samples")

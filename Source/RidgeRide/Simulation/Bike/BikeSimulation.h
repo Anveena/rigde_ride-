@@ -28,7 +28,22 @@ public:
         State.CoastRate = CoastRate = FMath::Clamp(Rate, .05, .25);
         State.bAlternateSignature = bAlternateSignature = Alternate;
     }
-    void SuspendInput() { if (!ReplayInput) { Controls={}; Events.Reset(); State.InputChord=0; } }
+    void SuspendInput(double Capture);
+    // Queue only. The caller restores the corresponding simulation step separately.
+    struct FInputCursor
+    {
+        TArray<FRideInputEvent> Pending;
+        uint64 NextSequence = 1;
+        bool Replay = false;
+    };
+    FInputCursor InputCursor() const { return {Events, NextSequence, ReplayInput}; }
+    void RestoreInput(FInputCursor Cursor)
+    {
+        Events=MoveTemp(Cursor.Pending);
+        NextSequence=Cursor.NextSequence;
+        ReplayInput=Cursor.Replay;
+        ConsumedInputs.Reset();
+    }
     void ClearToss() { State.Toss = {}; }
     void SetPracticeLevel(int32 Level)
     {
@@ -104,7 +119,7 @@ private:
         double Shift() const { return FMath::Clamp(Weight + Back - Forward, -1., 1.); }
     };
 
-    void Consume(const FRideInputEvent& Event);
+    void Consume(FRideInputEvent& Event);
     struct FRewindFrame
     {
         FRideState State;
@@ -176,6 +191,7 @@ private:
     FRideState State;
     FRideState PreviousState;
     FControls Controls;
+    uint64 NextSequence = 1;
     TArray<FRideInputEvent> Events;
     double Origin = 0.0;
     double Blend = 0.0;

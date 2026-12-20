@@ -21,6 +21,7 @@ void FBikeSimulation::Start(double Time, const FVector& SpawnPosition, ERideRig 
     Controls = FControls{};
     Events.Reset();
     ConsumedInputs.Reset();
+    NextSequence=1;
     ReplayInput=false;
     Origin = Time;
     StepIndex = 0;
@@ -52,9 +53,21 @@ void FBikeSimulation::ApplyStart(ERideRig Rig, TOptional<FVector> Position, TOpt
     PreviousState=State;
 }
 
+void FBikeSimulation::SuspendInput(double Capture)
+{
+    if (ReplayInput) return;
+    Controls={};
+    Events.Reset();
+    State.InputChord=0;
+    // Transition between two committed steps. Only the final suspend survives a review.
+    Enqueue({Origin + StepIndex*Step, ERideAction::Suspend, 0.f, Capture});
+}
+
 void FBikeSimulation::Enqueue(FRideInputEvent Event)
 {
     if (ReplayInput) return;
+    Event.Sequence = NextSequence++;
+    Event.ConsumedStep = 0;
     int32 InsertAt = Events.Num();
     while (InsertAt > 0 && Events[InsertAt - 1].Time > Event.Time)
     {
@@ -74,10 +87,13 @@ void FBikeSimulation::AdvanceTo(double Time, const FRideTuning& Tuning)
         RideSurface::ResetSupportCursor();
         const double StepEnd = Origin + (++StepIndex * Step);
         PreviousState = State;
-        while (Consumed < Events.Num() && Events[Consumed].Time <= StepEnd)
+        while (Consumed < Events.Num() && Events[Consumed].Time <= StepEnd &&
+               Events[Consumed].ConsumedStep <= StepIndex)
         {
-            if (CaptureInput) ConsumedInputs.Add(Events[Consumed]);
-            Consume(Events[Consumed++]);
+            auto& Input = Events[Consumed++];
+            Input.ConsumedStep = StepIndex;
+            Consume(Input);
+            if (CaptureInput) ConsumedInputs.Add(Input);
         }
         if (IsRewinding() && !Controls.bResetPressed)
         {
@@ -104,7 +120,7 @@ void FBikeSimulation::AdvanceTo(double Time, const FRideTuning& Tuning)
     Blend = FMath::Clamp(Target - StepIndex, 0.0, 1.0);
 }
 
-void FBikeSimulation::Consume(const FRideInputEvent& Event)
+void FBikeSimulation::Consume(FRideInputEvent& Event)
 {
     ERideAction Action = Event.Action;
     const bool Press = Event.Value > 0.;
@@ -195,6 +211,7 @@ void FBikeSimulation::Consume(const FRideInputEvent& Event)
         {
             Controls.bJumpReleased = true;
             Controls.ReleasedJumpTime = FMath::Max(0.0, Event.Time - Controls.HeldJumpTime);
+            Event.ReleasedHold = Controls.ReleasedJumpTime;
         }
         Controls.bJumpHeld = Event.Value > 0.0f;
         break;
@@ -208,6 +225,7 @@ void FBikeSimulation::Consume(const FRideInputEvent& Event)
         break;
     case ERideAction::Rewind: Controls.bRewind = Press; break;
     case ERideAction::Reset: Controls.bResetPressed |= Event.Value > 0.0f; break;
+    case ERideAction::Suspend: Controls = FControls{}; State.InputChord=0; break;
     case ERideAction::Clear: Controls = FControls{}; break;
     default: break;
     }

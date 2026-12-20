@@ -30,11 +30,14 @@ def quality(pressure):
     return settings
 
 
-def launch(pkg,dest,seats,pressure,seconds,*,control=False,interrupt=False,cold=False,overhead=False,moving=False):
+def launch(pkg,dest,seats,pressure,seconds,*,control=False,interrupt=False,cold=False,overhead=False,moving=False,fixture_options=None):
     dest.mkdir(parents=True)
-    for seat in range(1,seats+1):
-        (dest/f"input-{seat}.csv").write_text(MOVING if moving else CONTROL if control else base.INPUT,encoding="ascii")
-    opts=base.options(dest,seats)
+    if fixture_options:
+        opts=fixture_options(dest,seats)
+    else:
+        for seat in range(1,seats+1):
+            (dest/f"input-{seat}.csv").write_text(MOVING if moving else CONTROL if control else base.INPUT,encoding="ascii")
+        opts=base.options(dest,seats)
     if interrupt:
         opts.append("-forcelogflush")
     settings=quality(pressure)
@@ -80,7 +83,7 @@ def schedule(moving=False):
             yield f"real-{int(pressure)}-{seats}-{i}",dict(seats=seats,pressure=pressure,seconds=104)
 
 
-def collect(root,pkg,probe,moving=False):
+def collect(root,pkg,probe,moving=False,*,runs=None,fixture_options=None):
     details=read(probe.parent/"probe.json")
     exe="RidgeRide/Binaries/Win64/RidgeRide.exe"
     original=base.check_build(pkg,root,"original")
@@ -90,8 +93,9 @@ def collect(root,pkg,probe,moving=False):
             base.require(sha(probe/name).upper()==digest,name)
     for name in ("probe.json","RideTrace.cpp","cl.rsp","link.rsp","cl.log","link.log"):
         shutil.copyfile(probe.parent/name,root/name)
-    save(root/"schedule.json",dict(schedule(moving)))
-    for index,(name,settings) in enumerate(schedule(moving)):
+    plan=dict(schedule(moving)) if runs is None else runs
+    save(root/"schedule.json",plan)
+    for index,(name,settings) in enumerate(plan.items()):
         if settings.get("overhead"):
             now=time.perf_counter()
             boundary=2**math.frexp(now)[1]
@@ -100,7 +104,7 @@ def collect(root,pkg,probe,moving=False):
         print("present",index,name,time.time(),flush=True)
         dest=root/name
         try:
-            launch(pkg if name.endswith("original") else probe,dest,**settings)
+            launch(pkg if name.endswith("original") else probe,dest,fixture_options=fixture_options,**settings)
         except Exception as exc:
             save(root/(name+".error.json"),dict(error=repr(exc)))
             if not (dest/"run.json").exists() or read(dest/"run.json").get("survivors"):
@@ -154,7 +158,7 @@ def view_ok(draw,view,seat,seats):
             and float(view["primary"])==float(view["secondary"])==1. and int(view["aa"])==2)
 
 
-def analyze(dest,options):
+def analyze(dest,options,*,input_audit=None):
     data=dest/DATA
     log=(dest/"game.log").read_text(encoding="utf-8-sig")
     seats,pressure=options["seats"],options["pressure"]
@@ -215,18 +219,21 @@ def analyze(dest,options):
         bad.add("debug clock")
     stamps={int(p["frame"]):float(p["begin"]) for p in present}
     for seat in range(1,seats+1):
-        expected=base.read_table(dest/f"input-{seat}.csv")
-        base.require((dest/f"input-{seat}.csv").read_text("ascii")==
-                     (MOVING if moving else CONTROL if options.get("control") else base.INPUT),
-                     "input content")
         consumed=[e for e in rows("input") if int(e["seat"])==seat]
-        base.require([{k:e[k] for k in ("step","action","value")} for e in consumed]==expected,"input consumption")
+        if input_audit:
+            input_audit(dest,seat,origins[seat],consumed,draws)
+        else:
+            expected=base.read_table(dest/f"input-{seat}.csv")
+            base.require((dest/f"input-{seat}.csv").read_text("ascii")==
+                         (MOVING if moving else CONTROL if options.get("control") else base.INPUT),
+                         "input content")
+            base.require([{k:e[k] for k in ("step","action","value")} for e in consumed]==expected,"input consumption")
         for i,e in enumerate(consumed):
             step=int(e["step"])
             frame=int(e["frame"])
             committed=steps[(step-1)*seats+seat-1]
             base.require(all(e[k]==committed[k] for k in ("frame","time","seat","step"))
-                         and abs(float(e["event"])-origins[seat]-(step-.5)/120)<1e-7,"input timeline")
+                         and (input_audit is not None or abs(float(e["event"])-origins[seat]-(step-.5)/120)<1e-7),"input timeline")
             d=draws[frame][-seats+seat-1]
             if int(d["step"])==step and float(d["alpha"])==0:
                 frame+=1
@@ -270,7 +277,8 @@ def analyze(dest,options):
         pso_remaining=max(s["pso.remaining"] for s in settings.values()),pso_log_events=len(pso),
         pso_misses=sum("Missed" in l for l in pso),cache=cache,cache_files=blobs,cpu=cpu(dest),
         first=left,last=right,start=start,end=end,inputs=signals,
-        endpoint="replay midpoint -> committed step -> first interpolated D3D12 submission, not scanout")
+        endpoint=("fixture capture" if input_audit else "replay midpoint")+
+                 " -> committed step -> first interpolated D3D12 submission, not scanout")
     return result
 
 

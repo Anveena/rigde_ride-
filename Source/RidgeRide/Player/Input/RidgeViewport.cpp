@@ -59,16 +59,16 @@ namespace
         {EKeys::Gamepad_Special_Left, ERideAction::Reset}
     };
 
-    double InputTime(uint64 EventTimestamp = 0)
-    {
-        return FPlatformTime::ToSeconds64(EventTimestamp ? EventTimestamp : FPlatformTime::Cycles64());
-    }
-
     float ApplyStickDeadzone(float Value)
     {
         return FMath::Sign(Value) * FMath::GetMappedRangeValueClamped(FVector2f(.15f, 1.0f),
             FVector2f(0.0f, 1.0f), FMath::Abs(Value));
     }
+}
+
+double URidgeViewport::InputTime(uint64 Timestamp) const
+{
+    return Seats.Elapsed(Timestamp ? Timestamp : FPlatformTime::Cycles64());
 }
 
 void URidgeViewport::Init(FWorldContext& WorldContext, UGameInstance* OwningGameInstance, bool bCreateNewAudioDevice)
@@ -273,7 +273,7 @@ bool URidgeViewport::HandleReviewKey(const FInputKeyEventArgs& Args)
     const bool Press = Args.Event == IE_Pressed;
     if (Review.Key(Args.Key, Press))
     {
-        if (WasPlaying != Review.Playing) Rider->GetSimulation().SuspendInput();
+        if (WasPlaying != Review.Playing) Rider->GetSimulation().SuspendInput(InputTime(Args.EventTimestamp));
         return true;
     }
 
@@ -312,7 +312,7 @@ bool URidgeViewport::HandleJoinKey(const FInputKeyEventArgs& Args)
     {
         if (Args.Event == IE_Pressed)
         {
-            ClaimKeyboard();
+            ClaimKeyboard(Args.EventTimestamp);
         }
         return true;
     }
@@ -320,7 +320,7 @@ bool URidgeViewport::HandleJoinKey(const FInputKeyEventArgs& Args)
     {
         if (Args.Event == IE_Pressed)
         {
-            JoinPad(Args.InputDevice);
+            JoinPad(Args.InputDevice, Args.EventTimestamp);
         }
         return true;
     }
@@ -341,7 +341,7 @@ bool URidgeViewport::HandleRideKey(const FInputKeyEventArgs& Args)
         }
         if (!Args.Key.IsGamepadKey() && !Seats.Pad(0).IsValid() && Args.Event == IE_Pressed)
         {
-            ClaimKeyboard();
+            ClaimKeyboard(Args.EventTimestamp);
         }
         const int32 Seat = Args.Key.IsGamepadKey() ? Seats.ConnectedPadSeat(Args.InputDevice) : (Seats.HasKeyboard() ? 0 : INDEX_NONE);
         if (Seat != INDEX_NONE)
@@ -442,7 +442,7 @@ bool URidgeViewport::IsStaleInput(const FInputKeyEventArgs& Args) const
     return Seats.IsStale(Args.EventTimestamp, Pad, FrontEnd.IsValid());
 }
 
-void URidgeViewport::JoinPad(FInputDeviceId Device)
+void URidgeViewport::JoinPad(FInputDeviceId Device, uint64 Timestamp)
 {
     UGameInstance* Instance = GetGameInstance();
     if (!Device.IsValid() || !Instance || Instance->GetLocalPlayers().IsEmpty())
@@ -468,7 +468,7 @@ void URidgeViewport::JoinPad(FInputDeviceId Device)
                 return;
             }
         }
-        ClearInput(Seat);
+        ClearInput(Seat, Timestamp);
         UE_LOG(LogTemp, Display, TEXT("Ridge Ride: device %d joined rider %d"), Device.GetId(), Seat + 1);
     }
     Seats.Bind(Seat, Device);
@@ -476,13 +476,13 @@ void URidgeViewport::JoinPad(FInputDeviceId Device)
     RefreshFrontEnd();
 }
 
-void URidgeViewport::ClaimKeyboard()
+void URidgeViewport::ClaimKeyboard(uint64 Timestamp)
 {
     if (!Seats.HasKeyboard())
     {
         if (Seats.Pad(0).IsValid())
         {
-            ClearInput(0);
+            ClearInput(0, Timestamp);
         }
         Seats.ClaimKeyboard();
         if (FrontEnd)
@@ -518,9 +518,9 @@ void URidgeViewport::Submit(int32 Seat, const FRideInputEvent& Event) const
     }
 }
 
-void URidgeViewport::ClearInput(int32 Seat) const
+void URidgeViewport::ClearInput(int32 Seat, uint64 Timestamp) const
 {
-    Submit(Seat, {InputTime(), ERideAction::Clear, 0.0f});
+    Submit(Seat, {InputTime(Timestamp), ERideAction::Clear, 0.0f});
 }
 
 void URidgeViewport::OnDeviceConnection(EInputDeviceConnectionState State, FPlatformUserId User, FInputDeviceId Device)

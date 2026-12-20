@@ -58,6 +58,12 @@ public:
         Bindings[Seat].ConnectionCycles = Cycles;
     }
 
+    double Elapsed(uint64 Cycles) const
+    {
+        // Subtract raw ticks before conversion, even after months of uptime.
+        return FPlatformTime::ToSeconds64(Cycles >= RideStartCycles ? Cycles - RideStartCycles : 0);
+    }
+
     void BeginRide(uint64 Cycles) { RideStartCycles = Cycles; }
 
     // Compare raw device cycles before dispatch, including immediate retry.

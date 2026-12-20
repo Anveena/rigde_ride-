@@ -27,6 +27,7 @@ public:
     void BeginFrontEnd();
     void BeginLab();
     void BeginRideInput(uint64 StartCycles) { Seats.BeginRide(StartCycles); }
+    double InputTime(uint64 Timestamp = 0) const;
     void QuickStart();
     bool IsFrontEndActive() const { return FrontEnd.IsValid(); }
     ERidgeMenuPage GetMenuPage() const { return Page; }
@@ -44,6 +45,7 @@ public:
     void ZoomPreview(int32 Seat, float Steps);
 
 private:
+    friend struct FRideInputFixture;
     friend class SRidgeFrontEnd;
     friend class SRidgeLoadout;
     static constexpr int32 SeatCount = FRideSeats::Count;
@@ -68,11 +70,11 @@ private:
     bool HandleRideKey(const FInputKeyEventArgs& Args);
     bool IsStaleInput(const FInputKeyEventArgs& Args) const;
     bool CanUseMouseCamera() const;
-    void JoinPad(FInputDeviceId Device);
-    void ClaimKeyboard();
+    void JoinPad(FInputDeviceId Device, uint64 Timestamp = 0);
+    void ClaimKeyboard(uint64 Timestamp = 0);
     ARidgeBike* FindBike(int32 Seat) const;
     void Submit(int32 Seat, const FRideInputEvent& Event) const;
-    void ClearInput(int32 Seat) const;
+    void ClearInput(int32 Seat, uint64 Timestamp = 0) const;
     void OnDeviceConnection(EInputDeviceConnectionState State, FPlatformUserId User, FInputDeviceId Device);
     bool HandleMenuKey(const FInputKeyEventArgs& Args);
     void MenuSelect();

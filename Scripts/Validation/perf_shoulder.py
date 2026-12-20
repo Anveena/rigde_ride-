@@ -59,9 +59,15 @@ def load(dest, cap, contacts=False):
     require(len(events) == 11 and sum(s["grounded"] == "0" for s in states) == 391 and
             sum(int(s["support"]) for s in steps) == 102565, str(dest))
     ride = data.parent/"Ride"
-    inputs, = ride.glob("*/inputs.csv")
+    inputs, = [*ride.glob("*/inputs.csv"), *ride.glob("*/inputs.pb")]
     trace, = ride.glob("*/*-end.csv")
-    require(inputs.read_text(encoding="utf-8-sig").strip() == "step,action,value", "unexpected input")
+    if inputs.suffix == ".pb":
+        from Input.ride_pb2 import Recording
+        stream = Recording.FromString(inputs.read_bytes())
+        require(stream.IsInitialized() and stream.header.version == stream.header.seat == 1
+                and stream.count == len(stream.events) == 0, "unexpected PB input")
+    else:
+        require(inputs.read_text(encoding="utf-8-sig").strip() == "step,action,value", "unexpected input")
     wheels = {int(s["step"]):s for s in read_table(trace) if int(s["step"]) <= 480}
     require(set(range(1 if contacts else 121,481)) <= wheels.keys(), "contact coverage")
     return states, steps, events, wheels, metrics, frames

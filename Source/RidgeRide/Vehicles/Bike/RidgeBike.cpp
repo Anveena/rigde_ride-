@@ -173,8 +173,9 @@ void ARidgeBike::SubmitInput(FRideInputEvent Event)
     }
     if (Event.Action == ERideAction::Reset && Event.Value > 0) CenterLook();
     if (Review.Playing) return;
+    Event.Capture=Event.Time;
     if (const auto* Mode=GetWorld()->GetAuthGameMode<ARidgeGameMode>()) Event.Time=Mode->InputTime(Event.Time);
-    Event.Time-=Review.Skipped*FBikeSimulation::Step;
+    Event.Time=FMath::Max(0.,Event.Time-Review.Skipped*FBikeSimulation::Step);
     Simulation.Enqueue(Event);
 }
 
