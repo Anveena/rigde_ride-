@@ -29,6 +29,7 @@ private:
         bool Add(FKey Key);
     };
     FTable Objects,Trees,Trails;
+    int32 Resident=0;
     const FTable* Table(const TCHAR* Source) const;
     uint64 Generation=0;
 };

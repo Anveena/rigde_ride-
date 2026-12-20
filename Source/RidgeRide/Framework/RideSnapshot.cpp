@@ -500,6 +500,58 @@ struct FSnapshotCodec
     }
 };
 
+bool FRideSnapshot::ResumeAreas(TConstArrayView<uint8> Bytes,TArray<FVector>& Positions,TArray<FVector>& Velocities)
+{
+    Wire::Snapshot Message;
+    if (Bytes.IsEmpty() || Bytes.Num()>MaxSnapshotBytes || !Message.ParseFromArray(Bytes.GetData(),Bytes.Num()))
+        return false;
+    const auto& F=Message.frame();
+    if (F.version()!=SnapshotVersion || F.riders_size()<1 || F.riders_size()>16 ||
+        Message.blake3()!=TCHAR_TO_UTF8(*Digest(F.SerializeAsString()))) return false;
+    TArray<FVector> Areas;
+    auto Add=[&](const Wire::Vector& V)
+    {
+        FVector P(V.x(),V.y(),V.z());
+        if (P.ContainsNaN() || P.GetAbsMax()>4000000.) return false;
+        if (!Areas.ContainsByPredicate([&](FVector A){return FVector::DistSquared2D(A,P)<1000.*1000.;}))
+            Areas.Add(P);
+        return true;
+    };
+    auto Contacts=[&](const Wire::Motion& M)
+    {
+        return (!M.contact().step() || Add(M.contact().point())) &&
+               (M.impact().source()!="object" || Add(M.impact().front_axle()));
+    };
+    for (const auto& Rider : F.riders())
+    {
+        if (Rider.history_size()>FBikeSimulation::HistoryCapacity || !Add(Rider.state().motion().position()) ||
+            !Contacts(Rider.state().motion()) || !Contacts(Rider.previous_state().motion())) return false;
+        for (const auto& H : Rider.history()) if (!Contacts(H.state().motion())) return false;
+    }
+    if (F.riders_size()!=Positions.Num()) return false;
+    // Prime the restored views first. Original spawn and older contacts only
+    // need physics for initial binding, reset and history reconstruction.
+    TArray<FVector> Current,Motion;
+    for (const auto& Rider : F.riders())
+    {
+        const auto& M=Rider.state().motion();
+        const auto& P=M.position();
+        const auto& U=M.push_velocity();
+        if (!FMath::IsFinite(M.travel_yaw()) || !FMath::IsFinite(M.speed())) return false;
+        const auto V=FRotator(0.,M.travel_yaw(),0.).Vector()*M.speed()+FVector(U.x(),U.y(),U.z());
+        if (V.ContainsNaN() || V.GetAbsMax()>4000000.) return false;
+        Current.Emplace(P.x(),P.y(),P.z());
+        Motion.Add(V);
+    }
+    Current.Append(Positions);
+    for (const FVector P : Areas)
+        if (!Current.Contains(P)) Current.Add(P);
+    Motion.SetNumZeroed(Current.Num());
+    Positions=MoveTemp(Current);
+    Velocities=MoveTemp(Motion);
+    return true;
+}
+
 bool FRideSnapshot::Bind(uint64 World, uint64 Session, const FString& Dependencies)
 {
     Error.Reset();

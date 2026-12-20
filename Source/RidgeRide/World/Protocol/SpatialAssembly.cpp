@@ -17,7 +17,7 @@ namespace WorldMessages
 
     int64 FAssembly::AllocatedBytes() const
     {
-        int64 Total=sizeof(*this)+Scene.AllocatedBytes()+Boxes.GetAllocatedSize()+Pages.GetAllocatedSize()+
+        int64 Total=sizeof(*this)+Scene.AllocatedBytes()+Boxes.GetAllocatedSize()+Views.GetAllocatedSize()+Pages.GetAllocatedSize()+
             SharedBytes+Samples.GetAllocatedSize()+Visuals.GetAllocatedSize();
         for (const auto& V : Visuals)
             Total+=V.Panel.Points.GetAllocatedSize()+V.Panel.Indices.GetAllocatedSize()+V.Mesh.GetAllocatedSize();
@@ -35,10 +35,12 @@ namespace WorldMessages
 
         // Never expand an untrusted shared template once per placement without
         // first charging its output buffers, separately from the decoded page.
+        const bool Visible=!LimitDisplay || Views.ContainsByPredicate(
+            [&](const FBox& View){return View.Intersect(Hit.Bounds);});
         const int64 MeshBytes=int64(Geometry.xyz_cm_size()/3)*sizeof(FVector)+
             int64(Geometry.indices_size())*sizeof(int32);
         Remaining-=512+(SamplesOnly ? MeshBytes+2*sizeof(FSamples) :
-            2*MeshBytes+2*(sizeof(FWorldVisual)+sizeof(FContactBody)));
+            (Visible ? 2 : 1)*MeshBytes+2*(sizeof(FWorldVisual)+sizeof(FContactBody)));
         if (Remaining<0)
         {
             Error=TEXT("partition geometry expansion budget");
@@ -81,14 +83,17 @@ namespace WorldMessages
         Body.PartId=Hit.Part;
         Body.Layer=uint8(Layer);
         Body.Bounds=Hit.Bounds;
-        auto& V=Visuals.AddDefaulted_GetRef();
-        V.Id=Hit.Id;
-        V.Part=Hit.Part;
-        V.Panel=Body;
-        V.Color=Layer==LayerWire::VEGETATION ? FVector(.10,.23,.12) :
-            Body.Role==EContactRole::Solid ? FVector(.54,.31,.13) : FVector(.39,.41,.43);
-        GraphicsBytes+=4096+int64(Body.Indices.Num())*128;
-        PanelBytes+=4096+int64(Body.Indices.Num())*320;
+        if (Visible)
+        {
+            auto& V=Visuals.AddDefaulted_GetRef();
+            V.Id=Hit.Id;
+            V.Part=Hit.Part;
+            V.Panel=Body;
+            V.Color=Layer==LayerWire::VEGETATION ? FVector(.10,.23,.12) :
+                Body.Role==EContactRole::Solid ? FVector(.54,.31,.13) : FVector(.39,.41,.43);
+            GraphicsBytes+=4096+int64(Body.Indices.Num())*128;
+            PanelBytes+=4096+int64(Body.Indices.Num())*320;
+        }
         if (!Decoration && !Scene.AddBody(MoveTemp(Body),&Remaining))
         {
             Error=Scene.IndexError;
@@ -117,6 +122,25 @@ namespace WorldMessages
             for (const auto& Read : Reads) Layers[Layer].ReadBytes+=Read.Length;
         };
 
+#if WITH_DEV_AUTOMATION_TESTS
+        // Exercise both completion orders within the same one-read budget.
+        // Keep strong leases, then assemble their union using the production
+        // path. A shared page is fetched once even when both seats need it.
+        for (int32 N=0;N<Arrival.Num();++N)
+        {
+            const int32 Seat=ReverseReads ? Arrival.Num()-1-N : N;
+            const int32 Before=Pages.Num();
+            for (const auto Layer : {LayerWire::SURFACE,LayerWire::ROAD,LayerWire::OBJECT,
+                                     LayerWire::VEGETATION,LayerWire::HEIGHT,LayerWire::ROUTE})
+            {
+                FRegion Region;
+                if (!Store.Read(MakeArrayView(&Arrival[Seat],1),Region,Error,int32(Layer),this) || !Region.Ready) return false;
+                Record(Layer,Region.Reads);
+            }
+            UE_LOG(LogTemp,Display,TEXT("StreamArrival order=%d seat=%d newPages=%d held=%d"),
+                N+1,Seat+1,Pages.Num()-Before,Pages.Num());
+        }
+#endif
         TMap<uint64,TPair<FVector,double>> Anchors;
         TSet<TPair<uint64,uint64>> Keys;
         TSet<const LayerWire::Shape*> Unique;

@@ -225,7 +225,7 @@ private:
 
 public:
     TOptional<FVector> PendingDestination() const;
-    void RebindContacts(const FContactScene& Old,const FContactScene& New);
+    void RebindContacts(const FContactScene& Old,FContactScene& New,TMap<TPair<uint64,uint64>,int32>& Slots);
     void FreezeLiveInputs(double WallTime);
 
     // A step can overwrite at most one history slot. Keep this journal in

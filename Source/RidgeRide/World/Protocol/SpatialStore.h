@@ -32,6 +32,9 @@ namespace WorldMessages
     // has only weak references. Synchronous reference queries bypass the cache.
     struct FPageLease
     {
+#if WITH_DEV_AUTOMATION_TESTS
+        bool ReverseReads=false;
+#endif
         TSharedPtr<std::atomic<bool>> Cancelled;
         TMap<int32,TSharedPtr<const FDecodedPage>> Pages;
         int64 SharedBytes=0, SharedHits=0;
@@ -47,11 +50,13 @@ namespace WorldMessages
     public:
         static TSharedPtr<const FSpatialStore> Open(const FString& Folder,const FString& Scene,
             const FPayload& Directory,const FPayload& Stream,TConstArrayView<FContactMaterial> Materials,FString& Error);
+        const FString& Identity() const { return Fingerprint; }
         // Layer uses the protocol enum. Zero selects all layers.
         bool Read(TConstArrayView<FBox> Boxes,FRegion& Out,FString& Error,int32 Layer=0,FPageLease* Lease=nullptr) const;
         bool Names(TConstArrayView<uint64> Ids,TMap<uint64,FString>& Out,TArray<FPageRead>& Reads,FString& Error,
             FPageLease* Lease=nullptr) const;
     private:
+        FString Fingerprint;
         struct FDirectory;
         TSharedPtr<const FDirectory> Data;
     };

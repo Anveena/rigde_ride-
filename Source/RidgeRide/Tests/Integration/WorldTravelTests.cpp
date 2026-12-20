@@ -1,7 +1,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "TravelSample.h"
+#include "Async/Fundamental/Scheduler.h"
+#include "HAL/Event.h"
+#include "Tasks/Task.h"
 #include "RidgeClientInput.h"
 #include "Framework/RidgeGameMode.h"
+#include "Framework/RideStreaming.h"
 #include "Launch/RidgeLaunch.h"
 #include "Vehicles/Bike/RidgeBike.h"
 #include "World/Environment/ObjectDisplay.h"
@@ -21,6 +25,32 @@ DEFINE_LOG_CATEGORY_STATIC(LogRideTravel, Warning, All);
 
 namespace
 {
+    // Worker and STATGROUP_Threads names are interned on first use. Exercise
+    // both queues before the two warm-up circuits. Do not change UE thread
+    // limits, omit any FNames, or let warm-up jobs overlap sampled visits.
+    void WarmTravelWorkers()
+    {
+        const uint32 Count=LowLevelTasks::FScheduler::Get().GetMaxNumWorkers();
+        const int32 Before=FName::GetNumAnsiNames()+FName::GetNumWideNames();
+        for (auto Priority : {UE::Tasks::ETaskPriority::High,UE::Tasks::ETaskPriority::BackgroundNormal})
+        {
+            FEventRef Release(EEventMode::ManualReset);
+            TArray<UE::Tasks::FTask> Jobs;
+            Jobs.Reserve(Count);
+            for (uint32 I=0;I<Count;++I)
+                Jobs.Add(UE::Tasks::Launch(UE_SOURCE_LOCATION,[&Release]()
+                {
+                    // Bounded waits ask the normal scheduler for standby workers.
+                    Release->Wait(250);
+                },Priority));
+            FPlatformProcess::SleepNoStats(.1f);
+            Release->Trigger();
+            for (const auto& Job : Jobs) Job.Wait();
+        }
+        UE_LOG(LogRideTravel,Display,TEXT("TravelWarm jobs=%u before=%d after=%d"),2*Count,Before,
+               FName::GetNumAnsiNames()+FName::GetNumWideNames());
+    }
+
     FString TravelReports() { return FPaths::ProjectSavedDir()/TEXT("Reports/Tests/Lifecycle"); }
     FString Fixtures() { return FPaths::ProjectSavedDir()/TEXT("Temp/Lifecycle"); }
     constexpr uint64 SampleSteps=120;
@@ -33,9 +63,12 @@ TSharedPtr<FTravelSample> FTravelSample::Start(URidgeViewport* View,TArrayView<F
 {
     if (!View || !UE_LOG_ACTIVE(LogRideTravel,Verbose) ||
         !IFileManager::Get().FileExists(*(Fixtures()/TEXT("sample.enable"))) ||
-        FRidgeLaunch::Get().Scene!=TEXT("CollisionLab") || FRideWorld::Get().Visuals.IsEmpty()) return {};
+        FRidgeLaunch::Get().Scene!=TEXT("CollisionLab") || (FRideWorld::Get().Visuals.IsEmpty() && !FRideWorld::Get().Partition)) return {};
     auto Sample=MakeShared<FTravelSample>();
     const auto& Trip=View->Travel;
+    Sample->World=Trip.WorldId();
+    Sample->Round=Trip.RoundId();
+    Sample->Generation=FRideWorld::Get().Contacts.ForQuery().Generation();
     // Real bindings must validate for every sample. A second diagnostic binding
     // gives separate processes the same two envelope keys for hash comparison.
     if (!Sample->Live.Bind(Trip.WorldId(),Trip.RoundId(),TEXT("cycle")) ||
@@ -69,6 +102,17 @@ TSharedPtr<FTravelSample> FTravelSample::Start(URidgeViewport* View,TArrayView<F
 bool FTravelSample::Record(TArrayView<FBikeSimulation*> Bikes,const FRideClock& Clock)
 {
     FString S,E,C;
+    const auto Current=FRideWorld::Get().Contacts.ForQuery().Generation();
+    if (Generation!=Current)
+    {
+        if (World!=FRideTravel::WorldId() || !Live.Bind(World,Round,TEXT("cycle")) ||
+            !Reference.Bind(18001,18002,TEXT("cycle")))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Travel sample crossed world"));
+            return true;
+        }
+        Generation=Current;
+    }
     if (!Live.Sample(Bikes,S,E,C,Interactions) || !Reference.Sample(Bikes,S,E,C,Interactions))
     {
         UE_LOG(LogTemp,Error,TEXT("Travel sample failed %s %s"),*Live.Error,*Reference.Error);
@@ -113,7 +157,7 @@ class FWorldCycle final : public IAutomationLatentCommand
         const auto& Trip=View.Travel;
         auto& World=*View.GetWorld();
         const auto& W=FRideWorld::Get();
-        const auto& C=W.Contacts;
+        const auto& C=W.Contacts.ForQuery();
         const auto& M=MountainMap::Data();
         if (Old.IsValid() || Cancelled.IsValid() || Previous.IsValid() || Trip.Pending || C.Resolve(Handle))
             Test.AddError(TEXT("Old world, request, resident data or contact handle survived"));
@@ -135,9 +179,16 @@ class FWorldCycle final : public IAutomationLatentCommand
         const bool Menu=Visit.Label==TEXT("menu");
         const auto& Locals=View.GetGameInstance()->GetLocalPlayers();
         const int32 Count=Menu ? 0 : Players;
-        const int32 Visuals=ObjectDisplay::Count(Mode.ObjectActors);
+        int32 Visuals=ObjectDisplay::Count(Mode.ObjectActors);
+        if (W.Partition)
+        {
+            if (!Mode.Streaming || !W.Contacts.Published || Visuals || !W.Visuals.IsEmpty()) return false;
+            const auto P=Mode.Streaming->Inspect();
+            if (!P.Idle || P.Waiting || P.Visible!=C.Bodies.Num() || P.Safe!=Mode.Clock.StepIndex()) return false;
+            Visuals=P.Visible;
+        }
         if (Bikes!=Count || Mode.Riders.Num()!=Count || Mode.Traces.Num()!=Count ||
-            Suns!=(Menu ? 0 : 2) || Fogs!=(Menu ? 0 : 1) || Visuals!=W.Visuals.Num() ||
+            Suns!=(Menu ? 0 : 2) || Fogs!=(Menu ? 0 : 1) || (!W.Partition && Visuals!=W.Visuals.Num()) ||
             !Mode.Partners.IsEmpty() || !Mode.PracticeTree.IsEmpty() || !Mode.Branches.IsEmpty() ||
             Mode.GetPracticeMode()!=RidePractice::ELayout::Free || Mode.Lab.GravityIndex || Mode.Lab.DragIndex ||
             Mode.Lab.Level || Mode.ContactView || View.IsFrontEndActive()!=Menu ||
@@ -239,6 +290,7 @@ public:
             if (!Cold)
             {
                 if (!View->IsFrontEndActive() || Trip.Rematch()) return Fail(TEXT("initial menu"));
+                WarmTravelWorkers();
                 auto& Mapper=IPlatformInputDeviceMapper::Get();
                 View->ClaimKeyboard();
                 View->Selections[0].Rider=1;
@@ -308,7 +360,21 @@ public:
             // generated field. Keep the first 120 steps of every A unchanged.
             const uint64 Steps=Visit.Loop>0 && Visit.Loop<=2 ? 300 : Name.StartsWith(TEXT("A")) ? SampleSteps : 1;
             if (Name!=TEXT("menu") && Mode->Clock.StepIndex()<Steps) return false;
+            if (Mode->Streaming && !Mode->Streaming->Inspect().Idle) return false;
             if (!Record(*View,*Mode,Visit)) return Fail(TEXT("resource/seat invariant ")+Name);
+            if (!Cold && Mode->Streaming)
+            {
+                // Leave a genuine in-flight request behind on each map switch.
+                auto& Stream=*Mode->Streaming;
+                const FVector Far(3980000.125,-3610000.25,240.);
+                Stream.DelayCompletion(1000);
+                if (!Stream.Register({FRideStreaming::ESource::AI,22,FBox(Far,Far).ExpandBy(300.),
+                                      Mode->Clock.StepIndex()+120,false})) return Fail(TEXT("travel request"));
+                TArray<FBikeSimulation*,TInlineAllocator<2>> Bikes;
+                for (const auto& Rider : Mode->Riders) Bikes.Add(&Rider->GetSimulation());
+                Stream.Pump(Bikes);
+                if (!Stream.Inspect().Pending) return Fail(TEXT("missing in-flight job"));
+            }
             if (Name==TEXT("B"))
             {
                 Mode->LabKey(EKeys::LeftBracket);

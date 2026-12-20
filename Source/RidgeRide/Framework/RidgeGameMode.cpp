@@ -133,10 +133,11 @@ void ARidgeGameMode::BeginRidePrototype()
     auto* Viewport = Cast<URidgeViewport>(GetGameInstance()->GetGameViewportClient());
     if (Viewport) Viewport->BeginRideInput(RideStartCycles);
     InitialPositions.Reset();
+    InitialVelocities.Reset();
     Streaming.Reset();
     if (FRideWorld::Get().Partition)
     {
-        Streaming=MakeShared<FRideStreaming>(*GetWorld(),BlockMaterial);
+        Streaming=MakeShared<FRideStreaming>(*GetWorld(),BlockMaterial,GetGameInstance()->GetLocalPlayers().Num());
         Journals.SetNum(Riders.Num());
         const auto& Config=FRidgeLaunch::Get();
         for (const auto& Rider : Riders)
@@ -157,6 +158,9 @@ void ARidgeGameMode::BeginRidePrototype()
         }
         if (!InitialPositions.IsEmpty())
         {
+#if WITH_DEV_AUTOMATION_TESTS
+            FSnapshotProbe::Prime(InitialPositions,InitialVelocities);
+#endif
             if (Viewport) Viewport->Travel.Phase=ERideTravel::Priming;
             Clock.Block(0.,true);
             return;
@@ -315,6 +319,7 @@ void ARidgeGameMode::Tick(float DeltaSeconds)
     }
     if (Riders.RemoveAll([](const TWeakObjectPtr<ARidgeBike>& Rider) { return !Rider.IsValid(); }))
     {
+        if (Streaming) Streaming->RosterChanged();
         // Never reassign a locked index when a local seat disappears.
         for (const auto& Rider : Riders)
         {
@@ -328,10 +333,18 @@ void ARidgeGameMode::Tick(float DeltaSeconds)
     }
     if (Streaming)
     {
+        if (Bikes.IsEmpty())
+        {
+            InitialPositions.Reset();
+            Streaming->Begin(Bikes,Clock.StepIndex());
+            Streaming->Pump(Bikes);
+            return;
+        }
         Streaming->Pump(Bikes);
         if (!InitialPositions.IsEmpty())
         {
-            if (!Streaming->Prime(InitialPositions)) return;
+            if (!Streaming->Prime(InitialPositions,InitialVelocities)) return;
+            InitialVelocities.Reset();
             InitialPositions.Reset();
             Clock.Resume(FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-RideStartCycles));
             StartReadyRide();
@@ -381,7 +394,17 @@ bool ARidgeGameMode::AdvanceRiders(TArrayView<FBikeSimulation*> Bikes)
 #endif
     if (Streaming)
         for (int32 I=0;I<Bikes.Num();++I) Journals[I].Stage(*Bikes[I]);
-    for (const auto& Rider : Riders) Rider->AdvanceSimulation(Clock.NextStepTime(),Streaming.IsValid());
+    for (int32 I=0;I<Riders.Num();++I)
+    {
+        Riders[I]->AdvanceSimulation(Clock.NextStepTime(),Streaming.IsValid());
+#if WITH_DEV_AUTOMATION_TESTS
+        if (I==1 && Streaming && InjectSecondSeatMiss.IsValid)
+        {
+            FRideStreaming::Require(InjectSecondSeatMiss);
+            InjectSecondSeatMiss.Init();
+        }
+#endif
+    }
     Nearby.Reset();
     Nearby.Append(Branches);
     bool Valid=true;
@@ -405,7 +428,7 @@ bool ARidgeGameMode::AdvanceRiders(TArrayView<FBikeSimulation*> Bikes)
     if (Valid) FBikeInteractions::Resolve(Bikes,Nearby,Audit);
     if (Streaming)
     {
-        Valid=Streaming->Finish() && Valid;
+        Valid=Streaming->Finish(Valid);
         for (int32 I=0;I<Bikes.Num();++I) Journals[I].Finish(*Bikes[I],Valid);
     }
     if (!Valid)
@@ -414,7 +437,7 @@ bool ARidgeGameMode::AdvanceRiders(TArrayView<FBikeSimulation*> Bikes)
 #if WITH_DEV_AUTOMATION_TESTS
         RideBaseline::AbortStep();
 #endif
-        if (!Streaming) FPlatformMisc::RequestExitWithStatus(false,3);
+        if (!Streaming || !ensure(Streaming->WaitingForRegion())) FPlatformMisc::RequestExitWithStatus(false,3);
         return false;
     }
     if (Clock.Blocked()) Clock.Resume(FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-RideStartCycles));

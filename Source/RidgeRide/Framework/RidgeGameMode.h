@@ -49,6 +49,11 @@ public:
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FWorldCycle;
     friend class FStreamCycle;
+    friend class FStreamMatrix;
+    friend class FStreamDualLive;
+    friend class FStreamView;
+    friend class FStreamDemand;
+    FBox InjectSecondSeatMiss{ForceInit};
     TSharedPtr<struct FTravelSample> TravelSample;
     bool bMeasureRideSteps = false;
     uint64 MeasuredCycles = 0;
@@ -90,7 +95,7 @@ private:
     void PlacePracticeRiders(const RidePractice::FLayout& Drill);
     TSharedPtr<class FRideStreaming> Streaming;
     TArray<FBikeSimulation::FStepJournal> Journals;
-    TArray<FVector> InitialPositions;
+    TArray<FVector> InitialPositions,InitialVelocities;
     void StartReadyRide();
     bool AdvanceRiders(TArrayView<FBikeSimulation*> Bikes);
 };

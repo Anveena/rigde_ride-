@@ -15,6 +15,14 @@ namespace WorldMessages
         FContactScene Scene;
         TArray<FWorldVisual> Visuals;
         TArray<FBox> Boxes;
+        // Only viewport corridors need render proxies. Remote contact geometry
+        // is still assembled at full resolution and enters the same index.
+        TArray<FBox> Views;
+        bool LimitDisplay=false;
+#if WITH_DEV_AUTOMATION_TESTS
+        // Test-only initial seat corridors, before overlap removal.
+        TArray<FBox> Arrival;
+#endif
         // Ordered HEIGHT and ROUTE arrays have no triangle topology in v1.
         struct FSamples
         {

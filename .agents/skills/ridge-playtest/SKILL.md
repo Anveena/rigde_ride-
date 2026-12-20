@@ -101,7 +101,9 @@ if ($LASTEXITCODE) { throw 'Travel audit failed' }
 - ColdSingle 和 ColdSplit 从 CollisionLab 直达，P1 选 Rider11。CycleSingle 和 CycleSplit 各用一个进程，从菜单进入 CollisionLab，返回菜单，进入 RideLab，修改重力并进入接触练习，重赛 RideLab，进入 StylePark，再进 CollisionLab。每轮另进一份新实例名场地并退出。前 2 轮各场地至少骑满 300 步预热，随后 20 轮。最后加载 numeric 与 letters 各百万件并分别退出。
 - 查 game.log 的 TravelRejected 和 TravelVisit，缺文件、末块 CRC、非法出生点、关卡切换后显示块截断、已装配后取消、替换及迟到回调均须安全处理。检查旧世界、候选、Actor 和接触句柄失效，分屏布局、设备、选装与玩家键保留，练习参数和输入清零。逐赛局 CSV 对比 120 步的全席状态、事件、接触与输入计数。真实 ID 单独判重，逐步摘要另用固定诊断键。首差见 first.csv。
 - 每个进程的 Saved/Reports/Tests/Lifecycle/resources.csv 记录资源曲线。核对每次首次访问与退出，映射项清空，原始 mapBytes 回到全新空表 emptyBytes，实例装配的名称数与字节增量均为零。检查预热后相同阶段的全局名称池、Actor、组件、对象数、工作集、进程提交量、分配器在用字节与 DXGI 本地显存，追查持续增长。对照 TravelName 查新增名称，再比对每轮新名称场地装配前、首次访问和退出后的记录。结合 inventory.csv 首尾键、WorldCapacity 与每轮数据判定。功能诊断不作呈现性能结论。
-- 对照 command.txt、run.json 与 BuildInfo，按相同输入在新目录重跑。自动化设备与真实手柄分列。G22 接入流送后重跑本组。
+- 对照 command.txt、run.json 与 BuildInfo，按相同输入在新目录重跑。自动化设备与真实手柄分列。流送复测使用 [PERF-05 多席实验包](../ridge-performance/SKILL.md#多席与高速流送)。A 与 A2 等待分区发布后采样，离开时保留一笔未完成前瞻。按世界、票号检查取消、关闭和迟到发布。若名称池变化，查 TravelName 并保留原失败，独立重跑全部轮次，不剔除新增名称。
+- 连续换图进程在首轮前分别向默认前台和后台队列投递有超时的等待任务。查 TravelWarm，确认任务全部收回后才进入两轮完整场地预热。直达冷启动保持原路径。核对整个热态的全部名称和字节数。
+- 如果新增项为 UE 的 Standby 工作线程和对应 STATGROUP_Threads，另在新目录为采集与复算都附加 --precreate-workers。该诊断组仅使用引擎自带的 -TaskGraphUseDynamicThreadCreation=0 预建全部工作线程，线程上限、轮次、资源计数和判定不变。核对 result.json 的 workers 和每个 command.txt，禁止混用默认组与预建组。对照组不替代默认启动结果。
 
 ## 专项练习
 

@@ -2,6 +2,7 @@
 #include "RideVideoMemory.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Integration/SnapshotProbe.h"
+#include "Algo/Reverse.h"
 #endif
 #include "WorldTravel.h"
 #include "Async/Async.h"
@@ -35,6 +36,13 @@ namespace
         return false;
     }
 
+    void Include(FBoxes& Boxes,const FBox& Area)
+    {
+        if (Contains(Boxes,Area)) return;
+        Boxes.RemoveAll([&](const FBox& B){return Area.IsInsideOrOn(B.Min) && Area.IsInsideOrOn(B.Max);});
+        Boxes.Add(Area);
+    }
+
     bool Complete(TConstArrayView<FBox> Boxes,TConstArrayView<FBox> Needed)
     {
         for (const auto& B : Needed) if (!Contains(Boxes,B)) return false;
@@ -64,15 +72,17 @@ struct FRideStreaming::FState
     TFuture<double> Retired;
     FStreamDisplay Display;
     TArray<FLease,TInlineAllocator<32>> Leases;
-    FBoxes Required,Forecast;
-    FBox Missing{ForceInit},Retry{ForceInit};
+    FBoxes Required,Forecast,Views,Preview,Missing,Retry;
+    bool Changed=false,Vacant=false;
     bool Locked=false,Waiting=false,Stopped=false,Staging=false,WantDetail=false,Exact=false;
     double WaitStart=0.,Slowest=.35;
     int32 WaitFrames=0,Quota=0;
     int64 CpuLimit=0,GpuLimit=0;
     uint64 PeakGpu=0,PeakWorld=0;
+    int32 LocalViews=0;
     double Sight[2]{};
 #if WITH_DEV_AUTOMATION_TESTS
+    bool Reverse=false,OrderTest=false;
     int32 Delay=0,Discarded=0,Rollbacks=0;
     FBox Fault{ForceInit};
 #endif
@@ -125,21 +135,43 @@ struct FRideStreaming::FState
         FPlatformMisc::RequestExitWithStatus(false,3);
     }
 
-    bool Ready() const { return Live && Complete(Live->Data.Boxes,Required); }
+    bool CoversStep(const FRegionData& A) const
+    {
+        return Complete(A.Boxes,Required) && Complete(A.Views,Views);
+    }
+
+    bool Ready() const { return Live && CoversStep(Live->Data); }
+    bool Ahead() const
+    {
+        return Live && Complete(Live->Data.Boxes,Forecast) && Complete(Live->Data.Views,Preview);
+    }
 
     void Plan()
     {
         Required.Reset();
         Forecast.Reset();
-        if (Retry.IsValid) Required.Add(Column(Retry,2.));
+        Views.Reset();
+        Preview.Reset();
+        for (const auto& Range : Retry)
+        {
+            const auto B=Column(Range,2.);
+            Include(Required,B);
+            Include(Forecast,B);
+        }
         for (const FLease& R : Leases)
         {
-            if (R.Through<Safe) continue;
+            // Auto leases describe the last complete seat plan until Begin
+            // replaces it. External changes can arrive between two steps.
+            if (R.Owner && R.Through<Safe) continue;
             const auto B=Column(R.Bounds);
-            if (R.Required && !Contains(Required,B)) Required.Add(B);
-            if (!Contains(Forecast,B)) Forecast.Add(B);
+            if (R.Required) Include(Required,B);
+            Include(Forecast,B);
+            if (R.Source==ESource::View || R.Source==ESource::Camera)
+            {
+                if (R.Required) Include(Views,B);
+                Include(Preview,B);
+            }
         }
-        if (Retry.IsValid) Forecast.Add(Column(Retry,2.));
     }
 
     bool Gate()
@@ -157,12 +189,12 @@ struct FRideStreaming::FState
 
     // Hysteresis avoids rebuilding just because the rider is close to a
     // boundary. Drop a detached lease or a long braking corridor after 0.5 s.
-    bool Excess(TConstArrayView<FBox> Boxes) const
+    static bool Excess(TConstArrayView<FBox> Boxes,TConstArrayView<FBox> Needed)
     {
         for (const auto& B : Boxes)
         {
             bool Used=false;
-            for (const auto& F : Forecast)
+            for (const auto& F : Needed)
             {
                 if (!B.Intersect(F)) continue;
                 if (B.GetSize().X<=F.GetSize().X+6500. && B.GetSize().Y<=F.GetSize().Y+6500.)
@@ -171,6 +203,11 @@ struct FRideStreaming::FState
             if (!Used) return true;
         }
         return false;
+    }
+
+    bool Excess(const FRegionData& A) const
+    {
+        return Excess(A.Boxes,Forecast) || Excess(A.Views,Preview);
     }
 
     void Start(bool Decoration)
@@ -183,11 +220,20 @@ struct FRideStreaming::FState
         A.Cancelled=MakeShared<std::atomic<bool>>(false);
         // Reserve one generation for replacement, including in-flight expansion.
         A.Budget=Decoration ? CpuLimit/8 : CpuLimit*3/8;
-        if (Decoration) A.Boxes=Live->Data.Boxes;
-        else for (const auto& B : (Exact ? Required : Forecast))
+        if (Decoration) A.Boxes=Live->Data.Views;
+        else
         {
-            const auto Area=Column(B,Exact ? 3. : 1500.);
-            if (!Contains(A.Boxes,Area)) A.Boxes.Add(Area);
+            A.LimitDisplay=true;
+            const double Pad=Exact ? 3. : 1500.;
+            for (const auto& B : (Exact ? Required : Forecast)) A.Boxes.Add(Column(B,Pad));
+            for (const auto& B : (Exact ? Views : Preview)) A.Views.Add(Column(B,Pad));
+#if WITH_DEV_AUTOMATION_TESTS
+            if (Reverse) Algo::Reverse(A.Boxes);
+            A.ReverseReads=Reverse;
+            if (OrderTest && !Live)
+                for (const auto& L : Leases)
+                    if (!L.Owner && L.Source==ESource::View) A.Arrival.Add(Column(L.Bounds,Pad));
+#endif
         }
         const auto& Box=A.Boxes[0];
         UE_LOG(LogTemp,Display,TEXT("StreamQueue request world=%llu safe=%llu ticket=%llu depth=1 detail=%d exact=%d boxes=%d x=%.3f..%.3f y=%.3f..%.3f"),
@@ -225,9 +271,16 @@ struct FRideStreaming::FState
     void Publish(TArrayView<FBikeSimulation*> Bikes)
     {
         const auto& BaseScene=FRideWorld::Get().Contacts;
-        const auto& Next=Job->Data.Scene;
+        auto& Next=Job->Data.Scene;
         const auto& Old=BaseScene.ForQuery();
-        for (auto* Bike : Bikes) Bike->RebindContacts(Old,Next);
+        TMap<FContactScene::FObjectKey,int32> Slots;
+        Slots.Reserve(Next.Bodies.Num());
+        for (int32 I=0;I<Next.Bodies.Num();++I)
+        {
+            const auto& B=Next.Bodies[I];
+            Slots.Add({B.Id,B.PartId},I);
+        }
+        for (auto* Bike : Bikes) Bike->RebindContacts(Old,Next,Slots);
         RideSurface::ResetSupportCursor();
         BaseScene.Published=TSharedPtr<const FContactScene>(Job,&Next);
         Display.Publish();
@@ -251,7 +304,7 @@ struct FRideStreaming::FState
         Slowest=FMath::Max(Slowest,Elapsed);
         PublishedStep=Safe;
         Staging=false;
-        WantDetail=true;
+        WantDetail=!Live->Data.Views.IsEmpty();
         const auto& D=Display.Stats();
         UE_LOG(LogTemp,Display,TEXT("StreamQueue publish world=%llu safe=%llu ticket=%llu depth=0 labels=%d bodies=%d visible=%d shared=%d frames=%d wait=%.6f prepare=%.6f view1=%.2f view2=%.2f names=%d"),
             Epoch,Safe,Live->Serial,Next.Instances.Num(),Next.Bodies.Num(),D.Active,D.Shared,Waiting ? WaitFrames : 0,
@@ -273,14 +326,15 @@ struct FRideStreaming::FState
             Retired=TFuture<double>();
             UE_LOG(LogTemp,Display,TEXT("StreamRelease world=%llu safe=%llu cpuMs=%.4f"),Epoch,Safe,Ms);
         }
-        if (Job && !Job->Data.DetailOnly && (!Complete(Job->Data.Boxes,Required) ||
-            (Ready() && Excess(Job->Data.Boxes) && Complete(Live->Data.Boxes,Forecast)))) Cancel();
-        if (Job && Job->Data.DetailOnly && (!Ready() || (!Exact && !Complete(Live->Data.Boxes,Forecast)))) Cancel();
+        if (Job && !Job->Data.DetailOnly && (!CoversStep(Job->Data) ||
+            (Ready() && Excess(Job->Data) && Ahead()))) Cancel();
+        if (Job && Job->Data.DetailOnly && (!Ready() || (!Exact && !Ahead()))) Cancel();
         Display.Pump(Quota,Quota);
         const auto& D=Display.Stats();
         if (D.Submitted || D.Released)
             UE_LOG(LogTemp,Display,TEXT("StreamDisplay safe=%llu active=%d staged=%d details=%d queued=%d retiring=%d submitted=%d released=%d ms=%.4f"),
                 Safe,D.Active,D.Staged,D.Details,D.Queued,D.Retiring,D.Submitted,D.Released,D.ReleaseMs);
+        if (Vacant && Display.Ready()) { Display.Publish(); Vacant=false; }
         if (Display.Failed()) return Fail(TEXT("key geometry unavailable"));
         if (Job)
         {
@@ -318,6 +372,10 @@ struct FRideStreaming::FState
                     }
                     else
                     {
+#if WITH_DEV_AUTOMATION_TESTS
+                        if (DecorateForTest)
+                            for (auto& V : Job->Data.Visuals) DecorateForTest(V);
+#endif
                         Display.Stage(World,Material,A.Visuals);
                         Staging=true;
                     }
@@ -328,23 +386,29 @@ struct FRideStreaming::FState
         if (Job || Required.IsEmpty() || Retired.IsValid()) return;
         const bool Need=!Ready();
         if (Exact && Safe>=PublishedStep+60) Exact=false;
-        if (Need || (!Exact && (!Complete(Live->Data.Boxes,Forecast) ||
-            (Safe>=PublishedStep+60 && Excess(Live->Data.Boxes))))) Start(false);
+        if (Need || (!Exact && (!Ahead() ||
+            (Safe>=PublishedStep+60 && Excess(Live->Data))))) Start(false);
         else if (WantDetail) { WantDetail=false; Start(true); }
         if (Waiting && !Need) Waiting=false;
     }
 };
 
 thread_local FRideStreaming::FState* FRideStreaming::FState::Current=nullptr;
-FRideStreaming::FRideStreaming(UWorld& World,UMaterialInterface* Material) : State(MakeUnique<FState>(World,Material)) {}
+FRideStreaming::FRideStreaming(UWorld& World,UMaterialInterface* Material,int32 LocalViews)
+    : State(MakeUnique<FState>(World,Material))
+{
+    State->LocalViews=FMath::Clamp(LocalViews,0,2);
+}
 FRideStreaming::~FRideStreaming()=default;
 
 bool FRideStreaming::Register(const FLease& R)
 {
     auto& S=*State;
-    if (S.Locked || !R.Owner || R.Through<S.Safe || !R.Bounds.IsValid || R.Bounds.Min.ContainsNaN() ||
+    if (R.Required && (R.Source==ESource::Camera || R.Source==ESource::AI)) return false;
+    if (S.Locked || S.Epoch!=FRideTravel::WorldId() || !R.Owner || R.Through<S.Safe || !R.Bounds.IsValid || R.Bounds.Min.ContainsNaN() ||
         R.Bounds.Min.GetAbsMax()>Edge || R.Bounds.Max.GetAbsMax()>Edge ||
         R.Bounds.Max.ContainsNaN() || R.Bounds.GetSize().GetMin()<0.) return false;
+    S.Changed=true;
     for (auto& L : S.Leases)
         if (L.Source==R.Source && L.Owner==R.Owner) { L=R; return true; }
     S.Leases.Add(R);
@@ -354,24 +418,48 @@ bool FRideStreaming::Register(const FLease& R)
 void FRideStreaming::Release(ESource Source,uint64 Owner)
 {
     check(!State->Locked);
+    State->Changed=true;
     State->Leases.RemoveAll([&](const FLease& L){return L.Source==Source && L.Owner==Owner;});
 }
 
-void FRideStreaming::Pump(TArrayView<FBikeSimulation*> Bikes) { State->Pump(Bikes); }
-
-bool FRideStreaming::Prime(TConstArrayView<FVector> Positions)
+void FRideStreaming::RosterChanged()
 {
-    State->Leases.Reset();
+    auto& S=*State;
+    check(!S.Locked);
+    // A rejected trial was speculative for the previous roster. Cancel it
+    // before Pump can publish or fail an obsolete exact read.
+    S.Cancel();
+    S.Leases.RemoveAll([](const FLease& L){return !L.Owner;});
+    S.Retry.Reset();
+    S.Waiting=S.Exact=false;
+    S.Changed=true;
+}
+
+void FRideStreaming::Pump(TArrayView<FBikeSimulation*> Bikes)
+{
+    // An external lease may have been replaced or cancelled since the last
+    // simulation step, including on a frame in which no step is due.
+    if (State->Changed) { State->Plan(); State->Changed=false; }
+    State->Pump(Bikes);
+}
+
+bool FRideStreaming::Prime(TConstArrayView<FVector> Positions,TConstArrayView<FVector> Velocities)
+{
+    State->Leases.RemoveAll([](const FLease& L){return !L.Owner;});
     const auto& Launch=FRidgeLaunch::Get();
-    const double Speed=Launch.Speed;
-    const double Sight=1200.+.75*Speed+Speed*Speed/800.;
-    const FVector Dir=FRotator(0.,Launch.Yaw.Get(RideSurface::StartYaw()),0.).Vector();
+    const FVector Initial=FRotator(0.,Launch.Yaw.Get(RideSurface::StartYaw()),0.).Vector()*Launch.Speed;
     int32 Seat=0;
     for (const auto P : Positions)
     {
-        if (Seat<2) State->Sight[Seat++]=Sight;
-        const auto B=FBox(P,P)+(P+Dir*(Speed>0. ? Sight+Speed*State->Slowest : 0.));
-        State->Leases.Add({ESource::Return,0,B.ExpandBy(1400.+Speed*(.25+.5*State->Slowest)),0,true});
+        const bool Local=Seat<State->LocalViews;
+        const FVector Velocity=Velocities.IsValidIndex(Seat) ? Velocities[Seat] : Initial;
+        const double Speed=Velocity.Size2D();
+        const double Sight=1200.+.75*Speed+Speed*Speed/800.;
+        if (Local) State->Sight[Seat]=Sight;
+        ++Seat;
+        const double Ahead=Local ? Sight+Speed*State->Slowest : Speed*(State->Slowest+.25);
+        const auto B=FBox(P,P)+(P+Velocity.GetSafeNormal2D()*Ahead);
+        State->Leases.Add({Local ? ESource::View : ESource::Rider,0,B.ExpandBy(1400.+Speed*(.25+.5*State->Slowest)),0,true});
     }
     return State->Gate();
 }
@@ -379,7 +467,28 @@ bool FRideStreaming::Prime(TConstArrayView<FVector> Positions)
 bool FRideStreaming::Begin(TArrayView<FBikeSimulation*> Bikes,uint64 SafeStep)
 {
     auto& S=*State;
+    check(!S.Locked);
+    if (S.Epoch!=FRideTravel::WorldId()) return false;
     S.Safe=SafeStep;
+    S.Sight[0]=S.Sight[1]=0.;
+    if (Bikes.IsEmpty())
+    {
+        S.Cancel();
+        S.Leases.Reset();
+        S.Retry.Reset();
+        S.Plan();
+        S.Waiting=S.WantDetail=S.Exact=false;
+        if (S.Live)
+        {
+            RideSurface::ResetSupportCursor();
+            FRideWorld::Get().Contacts.Published.Reset();
+            S.Display.Stage(S.World,S.Material,{});
+            S.Live.Reset();
+            S.Detail.Reset();
+            S.Vacant=true;
+        }
+        return false;
+    }
     S.Leases.RemoveAll([&](const FLease& L){return L.Through<SafeStep || !L.Owner;});
     for (const auto* Bike : Bikes)
     {
@@ -394,21 +503,47 @@ bool FRideStreaming::Begin(TArrayView<FBikeSimulation*> Bikes,uint64 SafeStep)
         const double Air=R.bGrounded ? 0. : (Vz+FMath::Sqrt(Vz*Vz+1960.*FMath::Max(0.,R.FlightGap)))/980.;
         const double Sight=1200.+FMath::Max(.75*Speed+Speed*Speed/800.,Speed*Air);
         const int32 Seat=int32(Bike->GetIdentity().Seat);
-        if (Seat>=1 && Seat<=2) S.Sight[Seat-1]=Sight;
+        const bool Local=Seat>=1 && Seat<=S.LocalViews;
+        if (Local) S.Sight[Seat-1]=Sight;
         const auto Add=[&](ESource Kind,FVector A,FVector B,double Margin,bool Hard=true)
         {
             S.Leases.Add({Kind,0,(FBox(A,A)+B).ExpandBy(Margin),SafeStep,Hard});
         };
         Add(ESource::Rider,P,P+Velocity*FBikeSimulation::Step,350.);
-        Add(ESource::View,P,P+Dir*Sight,1200.+Speed*.25);
-        Add(ESource::Camera,P,P+Dir*(Sight+Speed*S.Slowest),1400.+Speed*(.25+.5*S.Slowest),false);
-        if (R.Toss.Active()) Add(ESource::Toss,R.Toss.Location,R.Toss.Marker,200.);
+        const FRideTuning Defaults;
+        const bool Rewind=Bike->IsRewinding();
+        const FVector Tail=Rewind ? P-Velocity*FBikeSimulation::RewindRate*S.Slowest : P;
+        if (Local)
+        {
+            Add(ESource::View,P,P+Dir*Sight,1200.+Speed*.25);
+            // Landing can extend braking distance in one step. Anticipate it
+            // in the optional corridor, including the fan swept while turning.
+            const double Next=Speed+(R.bGrounded && !Rewind ? 0. : Defaults.CleanSpeedGain);
+            const double Future=FMath::Max(Sight,1200.+.75*Next+Next*Next/800.);
+            const double Angle=FMath::Abs(FMath::FindDeltaAngleDegrees(Bike->GetPreviousState().TravelYaw,R.TravelYaw));
+            const double Fan=Future*FMath::Sin(FMath::DegreesToRadians(FMath::Min(35.,Angle*S.Slowest/FBikeSimulation::Step)));
+            const FVector Tip=P+Dir*(Future+Next*S.Slowest);
+            const FVector Side=FVector(-Dir.Y,Dir.X,0.)*Fan;
+            const FBox Corridor=(FBox(Tail,Tail)+P)+(Tip+Side)+(Tip-Side);
+            S.Leases.Add({ESource::Camera,0,Corridor.ExpandBy(1400.+Next*(.25+.5*S.Slowest)),SafeStep,false});
+        }
+        else
+        {
+            // The next sweep and potential landing are mandatory. Forecast
+            // through the measured load time without building a remote viewport.
+            if (Air>0.) Add(ESource::Rider,P,P+Velocity*Air,350.);
+            const double Jump=2.*Defaults.MaxJumpSpeed/Defaults.Gravity;
+            Add(ESource::Rider,Tail,P+Velocity*(FMath::Max(Air,Jump)+S.Slowest+.25),500.+Speed*.25,false);
+        }
+        if (R.Toss.Active())
+            Add(ESource::Toss,R.Toss.Phase==ETossPhase::Locked ? P : R.Toss.Location,R.Toss.Marker,200.);
         if (R.IsDown()) Add(ESource::Detached,R.Recovery.Rider,R.Recovery.Rider+R.Recovery.RiderSlide*FBikeSimulation::Step,350.);
-        if (auto Destination=Bike->PendingDestination()) Add(ESource::Return,*Destination,*Destination,1200.);
+        if (auto Destination=Bike->PendingDestination())
+            Add(Local ? ESource::View : ESource::Return,*Destination,*Destination,1200.);
     }
     if (!S.Gate()) return false;
     S.Locked=true;
-    S.Missing.Init();
+    S.Missing.Reset();
     return true;
 }
 
@@ -421,26 +556,35 @@ bool FRideStreaming::Covers(const FBox& Range)
 void FRideStreaming::Require(const FBox& Range)
 {
     auto* S=FState::Current;
-    if (S && S->Locked && !Contains(S->Live->Data.Boxes,Range)) S->Missing+=Range;
+    if (!S || !S->Locked) return;
+    // A legal sweep at the route end can extend beyond the index domain.
+    // Retry only the intersection that the directory can actually cover.
+    const FBox Domain{FVector(-Edge),FVector(Edge)};
+    if (!Range.Intersect(Domain)) return;
+    const FBox Inside=Range.Overlap(Domain);
+    if (!Contains(S->Live->Data.Boxes,Inside)) Include(S->Missing,Inside);
 }
 
-bool FRideStreaming::Finish()
+bool FRideStreaming::WaitingForRegion() const { return State->Waiting; }
+
+bool FRideStreaming::Finish(bool Valid)
 {
     auto& S=*State;
     check(S.Locked);
 #if WITH_DEV_AUTOMATION_TESTS
     if (S.Fault.IsValid) { Require(S.Fault); S.Fault.Init(); }
-    if (S.Missing.IsValid) ++S.Rollbacks;
+    if (!S.Missing.IsEmpty()) ++S.Rollbacks;
 #endif
     S.Locked=false;
-    if (S.Missing.IsValid || S.Epoch!=FRideTravel::WorldId())
+    if (!Valid || S.Epoch!=FRideTravel::WorldId()) return false;
+    if (!S.Missing.IsEmpty())
     {
-        S.Retry+=S.Missing;
+        for (const auto& B : S.Missing) Include(S.Retry,B);
         S.Plan();
         if (!S.Waiting) { S.Waiting=true; S.WaitStart=FPlatformTime::Seconds(); S.WaitFrames=0; }
         return false;
     }
-    S.Retry.Init();
+    S.Retry.Reset();
     ++S.Safe;
     return true;
 }
@@ -455,8 +599,9 @@ FRideStreaming::FProbe FRideStreaming::Inspect() const
     for (const auto& B : C.Bodies) Visible+=S.Display.Visible(B.Id,B.PartId);
     return {S.Safe,S.Live ? S.Live->Serial : 0,C.Instances.Num(),C.Bodies.Num(),Visible,
             int32(S.Job.IsValid()),S.Discarded,S.Rollbacks,S.Waiting,
-            !S.Job && !S.Retired.IsValid() && !D.Retiring && !D.Queued && !S.WantDetail};
+            !S.Vacant && !S.Job && !S.Retired.IsValid() && !D.Retiring && !D.Queued && !S.WantDetail};
 }
+void FRideStreaming::ReverseCompletion(bool Reverse) { State->Reverse=Reverse; State->OrderTest=true; }
 void FRideStreaming::DelayCompletion(int32 Frames) { State->Delay=Frames; }
 void FRideStreaming::InjectMiss(FBox Range) { State->Fault=Range; }
 #endif

@@ -15,7 +15,7 @@ DATA = "Saved/Reports/Tests/Lifecycle"
 CASES = ("ColdSingle", "ColdSplit", "CycleSingle", "CycleSplit")
 
 
-def run(package, root, case):
+def run(package, root, case, *, precreate_workers=False):
     dest = root/case
     (dest/DATA).mkdir(parents=True)
     folder = dest/"Saved/Temp/Lifecycle"
@@ -32,6 +32,10 @@ def run(package, root, case):
             "-ResY=900", "-unattended", "-nosound", "-NoSplash", "-NoP4", "-forcelogflush",
             f"-UserDir={dest}", f"-abslog={dest/'game.log'}", "-LogCmds=LogRideTravel Verbose",
             "-ExecCmds=Automation RunTests RidgeTravel."+case+";Quit", "-TestExit=Automation Test Queue Empty"]
+    if precreate_workers:
+        # Diagnostic control only. Create the full UE worker pool up front,
+        # keeping the default worker limits and every lifecycle assertion.
+        args.append("-TaskGraphUseDynamicThreadCreation=0")
     (dest/"command.txt").write_text(subprocess.list2cmdline(args), encoding="utf8")
     print(case, flush=True)
     Monitor(dest)(args, cwd=package, timeout=660, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -130,6 +134,8 @@ def audit(root, report):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("report", type=Path)
+    parser.add_argument("--precreate-workers", action="store_true",
+                        help="diagnostic control with the UE worker pool created at startup")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--package", type=Path)
     group.add_argument("--from-raw", type=Path)
@@ -137,20 +143,27 @@ def main():
     report = args.report.resolve()
     report.mkdir(parents=True)
     errors = []
+    profile = "precreated" if args.precreate_workers else "default"
+    print("UE worker profile", profile, flush=True)
     try:
         if args.package:
             pkg = args.package.resolve()
             check_build(pkg, report, "before")
             for case in CASES:
-                run(pkg, report, case)
+                run(pkg, report, case, precreate_workers=args.precreate_workers)
                 evidence(report, case)
             check_build(pkg, report, "after")
-        audit(args.from_raw or report, report)
+        source = args.from_raw or report
+        for case in CASES:
+            command = (source/case/"command.txt").read_text(encoding="utf8")
+            require(("-TaskGraphUseDynamicThreadCreation=0" in command) == args.precreate_workers,
+                    case+" worker profile mismatch")
+        audit(source, report)
     except Exception as error:
         errors.append(str(error))
         raise
     finally:
-        (report/"result.json").write_text(json.dumps(dict(errors=errors), indent=2), encoding="utf8")
+        (report/"result.json").write_text(json.dumps(dict(workers=profile, errors=errors), indent=2), encoding="utf8")
 
 
 if __name__ == "__main__":

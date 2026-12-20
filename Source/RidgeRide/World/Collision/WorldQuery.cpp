@@ -282,7 +282,7 @@ namespace RideQuery
 #endif
             if (Store && !Offline && !FRideStreaming::Covers(R.Box))
             {
-                FRideStreaming::Require(R.Box);
+                if (!Q.Speculative && R.Mode!=EMode::Camera) FRideStreaming::Require(R.Box);
                 return Result;
             }
             if (Store && Offline && !Collect.Pages(*Store))

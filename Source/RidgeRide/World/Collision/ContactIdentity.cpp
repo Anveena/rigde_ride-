@@ -1,5 +1,6 @@
 #include "ContactIdentity.h"
 #include "Hash/Blake3.h"
+#include "World/Protocol/SpatialStore.h"
 #include "World/Terrain/MountainData.h"
 #include "World/Terrain/WorldDefinition.h"
 
@@ -130,8 +131,18 @@ bool FContactIdentity::Build(const FRideWorld& W)
         if (!B.PartId || !Materials.IsValidIndex(B.Material) || !Objects.Add({B.Id,B.PartId})) return false;
         Sorted.Add(I);
     }
+    Resident=Bodies.Num();
+    for (const auto& Key : Scene.HistoryKeys)
+        if (!Objects.Add(Key)) return false;
+    // A streaming window is transient. Its immutable content boundary is the
+    // checked directory, including all dependency and geometry page CRCs.
+    if (W.Partition)
+    {
+        D.Label(W.Partition->Identity());
+        Sorted.Reset();
+    }
     Sorted.Sort([&](int32 A,int32 B) { return Bodies[A].Before(Bodies[B]); });
-    D.Add(Bodies.Num());
+    D.Add(Sorted.Num());
     for (int32 I : Sorted)
     {
         const auto& B=Bodies[I];
@@ -205,6 +216,16 @@ bool FContactIdentity::Encode(const TCHAR* Source,int32 Slot,uint64& Id,uint64& 
     if (Slot==INDEX_NONE) return true;
     const auto* T=Table(Source);
     if (T==&Trails && Slot==-2) { Part=1; return true; } // Continuous trail contact
+    if (T==&Objects)
+    {
+        if (Slot>=Resident) return false;
+        if (Slot<INDEX_NONE)
+        {
+            const int32 Index=-2-Slot;
+            if (Index>=Objects.Keys.Num()-Resident) return false;
+            Slot=Resident+Index;
+        }
+    }
     if (!T || !T->Keys.IsValidIndex(Slot)) return false;
     const FKey& Key=T->Keys[Slot];
     const auto* Found=T->Slots.Find(Key);
@@ -223,6 +244,6 @@ bool FContactIdentity::Decode(const TCHAR* Source,uint64 Id,uint64 Part,int32& S
     if (!T) return false;
     const auto* Found=T->Slots.Find(FKey(Id,Part));
     if (!Found || *Found==INDEX_NONE) return false;
-    Slot=*Found;
+    Slot=(T==&Objects && *Found>=Resident) ? FContactScene::HistoryToken(*Found-Resident) : *Found;
     return true;
 }

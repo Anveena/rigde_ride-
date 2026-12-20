@@ -42,6 +42,14 @@ def prepare(package: Path, root: Path):
     for record in source.files:
         if record.name == wire.PHYSICS or record.name.startswith(LAB + "."):
             catalog.files.append(record)
+    # These G15 fixtures replace the selected scene with eager object streams,
+    # including when the two control visits use the G22 partition package.
+    isolated = catalog.scenes[0]
+    for field in ("partition", "pages"):
+        if isolated.HasField(field):
+            name = getattr(isolated, field)
+            catalog.files.remove(next(f for f in catalog.files if f.name == name))
+            isolated.ClearField(field)
     physics = (maps / wire.PHYSICS).read_bytes()
     expected = next(f for f in catalog.files if f.name == wire.PHYSICS)
     require((len(physics), crc32(physics)) == (expected.length, expected.crc32), "Physics.pb mismatch")

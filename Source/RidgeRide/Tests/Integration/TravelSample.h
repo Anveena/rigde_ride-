@@ -11,6 +11,7 @@ struct FTravelSample
     bool Record(TArrayView<FBikeSimulation*> Bikes,const FRideClock& Clock);
     TArray<FRideInteraction> Interactions;
     FRideSnapshot Live,Reference;
+    uint64 World=0,Round=0,Generation=0;
     FString File,Rows;
 };
 #endif

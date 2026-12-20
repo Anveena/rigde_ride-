@@ -80,6 +80,17 @@ struct FContactScene
     TArray<FContactMaterial> Materials;
     TArray<FTrailProfile> Trails;
     TArray<FContactBody> Bodies;
+    // History-only references have no geometry. Their local tokens (-2-index)
+    // cannot resolve as bodies and expire with this publication.
+    using FObjectKey=TPair<uint64,uint64>;
+    TArray<FObjectKey> HistoryKeys;
+    static int32 HistoryToken(int32 Index) { return -2-Index; }
+    const FObjectKey* Historical(int32 Token) const
+    {
+        if (Token>=INDEX_NONE) return nullptr;
+        const int32 Index=-2-Token;
+        return HistoryKeys.IsValidIndex(Index) ? &HistoryKeys[Index] : nullptr;
+    }
     // Per-world ASCII storage. Offsets survive array growth, world copies and moves.
     TMap<uint64,int64> Instances;
     TArray64<ANSICHAR> Labels;
@@ -98,7 +109,7 @@ struct FContactScene
     const TCHAR* IndexError=TEXT("");
     int64 AllocatedBytes() const
     {
-        int64 Total=Materials.GetAllocatedSize()+Trails.GetAllocatedSize()+Bodies.GetAllocatedSize()+
+        int64 Total=HistoryKeys.GetAllocatedSize()+Materials.GetAllocatedSize()+Trails.GetAllocatedSize()+Bodies.GetAllocatedSize()+
             Instances.GetAllocatedSize()+Labels.GetAllocatedSize()+PartNames.GetAllocatedSize()+Cells.GetAllocatedSize();
         for (const auto& Name : PartNames) Total+=Name.Value.GetAllocatedSize();
         for (const auto& Body : Bodies)

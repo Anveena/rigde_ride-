@@ -45,7 +45,7 @@ public:
         if (Waiting) return;
         Waiting=true;
         WaitStart=Now;
-        WaitLogical=Initial ? Origin : NextStepTime();
+        WaitLogical=Initial ? Origin+Index*StepSeconds : NextStepTime();
         PresentationAlpha=1.;
     }
 

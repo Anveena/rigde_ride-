@@ -32,8 +32,43 @@ if ($LASTEXITCODE) { throw 'GC stress failed' }
 - [主测试](../../../Scripts/Validation/test_world_streaming.py)从冻结夹具发布 Stream、Small 和 Pressure。Live 的 Assembly 对比所有部件、重复命中和 2,048 件单向探索后的名称与映射。Cycle 延迟后台完成、撤销 AI 前瞻、急转请求、在交互后注入缺区，再做五次往返。按 world、ticket、safe 核对发布前可见数和等待期间步号。Commit 要求 15 次拒绝恢复前后快照相同，五次等待中 17 条输入按序只消费一次，1,000 步与连续运行一致。Display 核对共享模型、代理替换和退出清空。
 - 核对四档 Ride 的 queue.csv、日志和 Live/Saved/whole.csv。逐步对照 480 步，121 至 480 步分配与重分配均为零。核对第 480 步前已经换区，所有发布均有相应轮廓，正常轨迹建席后等待帧为零。Small 删除远方 2,048 件后局部数量不变。Denied 锁住原出生区，Corrupt 在副本翻转桥面页一位，Budget 叠放长路。三者须记录原因、最后安全步零、请求状态 3，禁止发布或建席。Windows 启动器可能返回零，另查引擎日志。
 - [重算](../../../Scripts/Validation/report_world_streaming.py)的 audit 只读原批次，换新输出目录即可。按原始顶点筛选同范围实例，硬依赖去重。calibration.csv 对照 G19 成本、原生驻留、含代理展开的限额和显存估计。Layer 的 0 为公用开销，1 至 8 对应消息层。Resource 的 0 至 3 为世界、人车板、UI、其他渲染对象，未知和进程余量另列。核对 Ready 的在途重叠、Display 的单帧限额和 Release 的耗时。缓存冷热指解码页持有情况。
-- faults 只锁显示定义 Land，核对延迟原因和全量轨迹。另用 PERF-03 的 20 秒作业超时，核对 interrupted.json、最近完整快照、安全步、消费与分区票号。中断轮仅供诊断。若报 expired world，检查同世界发布时是否在步外为快照探针重新建立槽位表。严禁放宽异世界和错内容拒绝。resume 用同一实验包与已落盘快照启动新进程，将前缀和恢复段与完整 3,000 步参照逐步对照，核对事件、接触、所有输入和每 60 步位置。当前夹具恢复时的接触集合与出生区兼容，不能据此推断任意远区能直接恢复。
+- faults 只锁显示定义 Land，核对延迟原因和全量轨迹。另用 PERF-03 的 20 秒作业超时，核对 interrupted.json、最近完整快照、安全步、消费与分区票号。中断轮仅供诊断。若报 expired world，检查同世界发布时是否在步外为快照探针重新建立槽位表。严禁放宽异世界和错内容拒绝。resume 用同一实验包与已落盘快照启动新进程，将前缀和恢复段与完整 3,000 步参照逐步对照，核对事件、接触、所有输入和每 60 步位置。恢复时核对 SnapshotPrime 的补取范围与 SnapshotResume 的目标步。任意远区恢复仍需对应位置、稳定引用、内容匹配与预算验证。
 - collection 在独立进程执行 UE 的 gc.CollectGarbageEveryFrame 1，每轮检查世界组件数回到初值。保留默认回收下未清扫的对象数，两次结果分别记录。复现首差时从对应 command.txt、原始输入与 BuildInfo 重建同条件，另跑 [OBJ-01、02、04](../ridge-contact-qa/SKILL.md)、[INT-02、Full 与跨场地](../ridge-playtest/SKILL.md)。实机画质、帧率与多席流送分开判定。
+
+## 多席与高速流送
+
+PERF-05 多席沿用上节的版本、目录和逻辑时钟。先冻结同源全量轨迹，按上节完成单席与故障测试。下列命令用全新批次，逐条检查退出码。独立复测最差样本，实机、换图和耗时采样关闭其他 UE 进程。实机探针用于检查墙钟与恢复，不签收帧率。
+
+~~~powershell
+$id = 'Multi' + (Get-Date -Format yyyyMMddHHmmss)
+$v = 'Scripts/Validation'
+$out = "$PWD/Saved/Reports/Tests/WorldData/G22/$id"
+$experiments = "$PWD/Saved/Packages/Win64/Experiments"
+$trial = "$experiments/${id}Init-Stream"
+$split = "$experiments/${id}Opp-Stream"
+function Invoke-StreamProbe([string]$Name,[Parameter(ValueFromRemainingArguments)][string[]]$Options) {
+    & $py -I -B -X utf8 -u "$v/$Name.py" @Options
+    if ($LASTEXITCODE) { throw "$Name failed" }
+}
+Invoke-StreamProbe test_stream_multiseat prepare $pkg "$out/${id}Init"
+Invoke-StreamProbe test_stream_multiseat demands $trial "$out/Demand"
+Invoke-StreamProbe test_stream_multiseat split $pkg "$out/${id}Opp"
+Invoke-StreamProbe test_stream_matrix "$out/Matrix" '--package' $split '--independent'
+Invoke-StreamProbe test_stream_matrix "$out/MatrixAudit" '--from-raw' "$out/Matrix" '--independent'
+Invoke-StreamProbe test_stream_views $pkg "$out/${id}Sight"
+Invoke-StreamProbe test_stream_wait run $pkg $trial "$out/Wait"
+Invoke-StreamProbe test_stream_wait audit "$out/Wait" "$out/WaitAudit"
+Invoke-StreamProbe test_world_travel "$out/Travel" '--package' $trial
+Invoke-StreamProbe test_world_travel "$out/TravelAudit" '--from-raw' "$out/Travel"
+Invoke-StreamProbe test_stream_multiseat travel "$out/Travel" "$out/Tickets"
+Invoke-StreamProbe test_stream_multiseat live $trial "$out/Live"
+~~~
+
+- [动态需求](../../../Scripts/Validation/test_stream_multiseat.py)先用原始目录。撤销 AI 并回看无人区，实际锁住远处地表页，见 defer 才解锁。未就绪时无命中、本地不等。跟踪投掷、离车、边界扫掠和两类引用到期。INT-04 沿用[连续换图](../ridge-playtest/SKILL.md#世界生命周期与连续换图)的独立冷启动、两轮预热、二十轮热态和百万件对照，检查 cancel.csv 中 88 个有在途读的世界均取消并关闭，取消票不能发布。curve.csv 按轮列出每次退出菜单和该轮各阶段峰值，实际总时长从 run.json 取。
+- [高速矩阵](../../../Scripts/Validation/test_stream_matrix.py)每次先从相同数据全量装配。Opp 仅将远端两棵灌木移至 −320 和 580 米，使两席各有独占冷页。Forward 实盘正序，Reverse 反序并在第 361 步注入缺页和 12 帧完成延迟。四档各跑五种布局，每条 1,200 步，检查 summary.csv、原始 matrix-waits.csv 和 matrix-resources.csv。建席、撤销重试、倒带和普通骑行停顿分列。冷读按首批已解码页复用为零判定，不清系统磁盘缓存。分开采集可用 '--order' Forward 和 Reverse 写入 Matrix 下同名子目录，再统一复算。定点复跑加 '--fps' 和 '--order'，不能代替完整审计。
+- [历史重算](../../../Scripts/Validation/stream_history.py)逐席查输入、接触、起落、失衡和倒带历史。history.csv 核对初读、重装配、桥墩并列、队列与快照，slot-reuse.csv 须至少一次同槽换物件。仅本地槽位允许随装配改变。按 first.csv 定位首差，保留原 PB、日志和运行命令。
+- [等待](../../../Scripts/Validation/test_stream_wait.py)对照全量与分区，第二席和交互后拒绝都要归还整步。逐次检查等待前后 PB、事件、输入边沿、恢复步和余债。精确时钟 4、500、1,500 毫秒与 live.csv 实际等待分列。[分屏](../../../Scripts/Validation/test_stream_views.py)在每个帧档分别延迟左、右视口，核对六个目标已渲染、投影至少 12×3 像素、距离不小于该步视距且至少提前 90 步。检查 Held、Road、Flight、Barrier 原图，另列真人辨识。
+- live 在原生 4K 最高游戏画质与最高阴影压力各跑单人、分屏，检查 wall.csv。分屏另在第 20 秒中断，以最后完整快照启动新进程，核对 3,000 步内容、每 60 步位置、输入序号及第一段 60 步耗时。恢复墙钟从建席解码完成算起，禁止用停顿补步。另跑 OBJ-01、02、04、DATA-04、INT-02、03、统一 Full、跨场地、真实路肩和 441 项矩阵。
 
 ## 三种入口与重算
 

@@ -47,21 +47,21 @@ void FBikeSimulation::FreezeLiveInputs(double WallTime)
     });
 }
 
-void FBikeSimulation::RebindContacts(const FContactScene& Old,const FContactScene& New)
+void FBikeSimulation::RebindContacts(const FContactScene& Old,FContactScene& New,
+                                      TMap<TPair<uint64,uint64>,int32>& Slots)
 {
     check(StagedInputs==INDEX_NONE);
-    TMap<TPair<uint64,uint64>,int32> Slots;
-    Slots.Reserve(New.Bodies.Num());
-    for (int32 I=0;I<New.Bodies.Num();++I)
-    {
-        const auto& Body=New.Bodies[I];
-        Slots.Add({Body.Id,Body.PartId},I);
-    }
     auto Remap=[&](int32 Slot)
     {
-        if (const auto* Body=Old.Resolve({ContactGeneration,Slot}))
-            if (const auto* Mapped=Slots.Find({Body->Id,Body->PartId})) return *Mapped;
-        return int32(INDEX_NONE);
+        if (ContactGeneration!=Old.Generation()) return int32(INDEX_NONE);
+        FContactScene::FObjectKey Key;
+        if (const auto* Body=Old.Resolve({ContactGeneration,Slot})) Key={Body->Id,Body->PartId};
+        else if (const auto* Previous=Old.Historical(Slot)) Key=*Previous;
+        else return int32(INDEX_NONE);
+        if (const auto* Mapped=Slots.Find(Key)) return *Mapped;
+        const int32 Token=FContactScene::HistoryToken(New.HistoryKeys.Add(Key));
+        Slots.Add(Key,Token);
+        return Token;
     };
     auto Rebind=[&](FRideState& S)
     {
@@ -75,14 +75,14 @@ void FBikeSimulation::RebindContacts(const FContactScene& Old,const FContactScen
         if (FCString::Strcmp(Impact.Source,TEXT("object"))==0)
         {
             Impact.ObjectId=Remap(Impact.ObjectId);
-            // Released contacts can no longer supply a local debug slot.
-            // Never clear physical impact state or its remaining duration.
+            // Only an invalid generation or corrupt source loses its identity.
             if (Impact.ObjectId==INDEX_NONE) Impact.Source=TEXT("solid");
         }
     };
     Rebind(State);
     Rebind(PreviousState);
-    for (auto& Frame : History) Rebind(Frame.State);
+    for (int32 I=1;I<=HistoryCount;++I)
+        Rebind(History[(HistoryHead+HistoryCapacity-I)%HistoryCapacity].State);
     ContactGeneration=New.Generation();
     ResistanceQuery.Prepare(New.VolumeCapacity());
     RideSurface::ResetSupportCursor();

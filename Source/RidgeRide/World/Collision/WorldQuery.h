@@ -35,6 +35,8 @@ namespace RideQuery
     {
         uint64 World=0;
         static FQuery Current();
+        // A speculative query can observe Missing but cannot reject a step.
+        bool Speculative=false;
 #if WITH_DEV_AUTOMATION_TESTS
         bool Exhaustive=false, Missing=false, Offline=false;
 #endif

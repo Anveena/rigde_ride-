@@ -3,6 +3,7 @@
 #include "RuntimeMessages.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/Crc.h"
+#include "Hash/Blake3.h"
 #include "Misc/ScopeLock.h"
 #include "Algo/Sort.h"
 
@@ -259,6 +260,8 @@ namespace WorldMessages
             !Dir->Index.ParseFromArray(Raw.GetData(),Raw.Num()) || !Dir->Validate(Scene,Stream,Error)) return {};
         auto Result=MakeShared<FSpatialStore>();
         Result->Data=Dir;
+        // The verified directory includes every page extent, identity and checksum.
+        Result->Fingerprint=LexToString(FBlake3::HashBuffer(Raw.GetData(),Raw.Num()));
 #if WITH_DEV_AUTOMATION_TESTS
         UE_LOG(LogTemp,Display,TEXT("SpatialDirectory scene=%s bytes=%lld pages=%d stream=%lld open_ms=%.6f"),
             *Scene,Directory.Length,Dir->Index.pages_size(),Stream.Length,(FPlatformTime::Seconds()-Begin)*1000.);
@@ -347,6 +350,15 @@ namespace WorldMessages
         TMap<FString,TSharedPtr<const Spatial::Shape>> Loaded;
         TArray<FSpatialHit> Hits;
         int64 Budget=Lease ? FMath::Min(SpatialBudget(),Lease->Remaining) : SpatialBudget();
+        // The test driver can force the reverse physical completion order,
+        // including shared pages. Canonical hit order is still mandatory.
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Lease)
+        {
+            const bool Reverse=Lease->ReverseReads;
+            Requested.Sort([Reverse](int32 X,int32 Y){return Reverse ? X>Y : X<Y;});
+        }
+#endif
         for (int32 I : Requested)
         {
             const auto& Ref=Data->Index.pages(I);

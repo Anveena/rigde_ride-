@@ -57,6 +57,12 @@ namespace
                 TArray<uint8> Data;
                 if (Interrupted || !FFileHelper::LoadFileToArray(Data, *Resume) ||
                     !Snapshot.Restore(Bikes, Clock, 0., Data)) return false;
+                Clock.Block(0.,true);
+                const double Now=FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-StartCycles);
+                Clock.Resume(Now);
+                const uint64 Debt=Clock.BeginFrame(Now);
+                UE_LOG(LogRideSnapshotProbe,Display,TEXT("SnapshotResume step=%llu wall=%.9f target=%llu"),Clock.StepIndex(),Now,Debt);
+                if (Debt>Clock.StepIndex()) return false;
             }
             UE_LOG(LogRideSnapshotProbe, Display, TEXT("RidgeSnapshotStart step=%llu"), Clock.StepIndex());
             return Write(TEXT("start.csv"), Starts)
@@ -112,6 +118,19 @@ namespace
         Diagnostic.Reset();
         FPlatformMisc::RequestExitWithStatus(false, 5);
     }
+}
+
+void FSnapshotProbe::Prime(TArray<FVector>& Positions,TArray<FVector>& Velocities)
+{
+    if (!UE_LOG_ACTIVE(LogRideSnapshotProbe,Verbose) ||
+        !IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("Temp/SnapshotProbe.enable")))) return;
+    const FString Path=FPaths::ProjectSavedDir()/TEXT("Temp/resume.pb");
+    const int64 Size=IFileManager::Get().FileSize(*Path);
+    if (Size<=0 || Size>128*1024*1024) return;
+    TArray<uint8> Data;
+    const int32 Start=Positions.Num();
+    if (FFileHelper::LoadFileToArray(Data,*Path) && FRideSnapshot::ResumeAreas(Data,Positions,Velocities))
+        UE_LOG(LogRideSnapshotProbe,Display,TEXT("SnapshotPrime areas=%d"),Positions.Num()-Start);
 }
 
 void FSnapshotProbe::Start(TArrayView<FBikeSimulation*> Bikes, FRideClock& Clock, uint64 StartCycles)

@@ -30,7 +30,7 @@ public:
     static uint64 WorldId();
     uint64 RoundId() const { return Round; }
     const FString& Error() const { return Failure; }
-    bool Busy() const { return Phase>=ERideTravel::Loading && Phase<=ERideTravel::Starting; }
+    bool Busy() const { return Phase>=ERideTravel::Loading && Phase<=ERideTravel::Priming; }
 
 private:
     friend class URidgeViewport;

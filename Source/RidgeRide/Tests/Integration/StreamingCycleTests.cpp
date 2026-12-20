@@ -113,6 +113,7 @@ bool FStreamCycle::RunTest(const FString&)
             TestFalse(TEXT("Lookahead cannot stall the clock"),P.Waiting);
             Stream->Release(Kind::AI,21);
             Demand(Kind::Toss,West,true);
+            Demand(Kind::Camera,West,false);
             T->Last=P.Safe;
             break;
         case 2:
@@ -132,8 +133,10 @@ bool FStreamCycle::RunTest(const FString&)
                 GFrameCounter>T->Frame+1 && View.Support(Turn).Status==RideQuery::EStatus::Ready &&
                 View.Support(Far).Status==RideQuery::EStatus::Missing);
             Stream->Release(Kind::Toss,21);
+            Stream->Release(Kind::Camera,21);
             Stream->DelayCompletion(5);
             Stream->InjectMiss(Summit);
+            Demand(Kind::Camera,Summit,false);
             T->Last=P.Safe;
             break;
         case 4:
@@ -149,6 +152,7 @@ bool FStreamCycle::RunTest(const FString&)
                 return false;
             }
             if (!P.Idle) return false;
+            Stream->Release(Kind::Camera,21);
             TestTrue(TEXT("Late page loaded before retry"),P.Safe>T->Last && P.Rollbacks==1 &&
                 View.Support(Far).Hits.Num()==1);
             break;
@@ -164,14 +168,110 @@ bool FStreamCycle::RunTest(const FString&)
             }
             Stream->DelayCompletion(5);
             Demand(Kind::Detached,Summit,true);
+            Demand(Kind::Camera,Summit,false);
             break;
         case 7:
             if (!P.Idle || !FRideStreaming::Covers(Summit)) return false;
             TestTrue(TEXT("Reentry mappings and proxy precede physics"),P.Labels>T->Labels &&
                 P.Visible==P.Bodies && View.Support(Far).Hits.Num()==1);
             Stream->Release(Kind::Detached,21);
+            Stream->Release(Kind::Camera,21);
             T->Phase=6;
             return false;
+        }
+        ++T->Phase;
+        return false;
+    })));
+    return true;
+}
+
+// Read-only lookahead and two independently expiring owners of the same page.
+// A camera moves to an unoccupied tile, followed by a swept projectile and a
+// dismounted rider. Neither local rider ever enters that tile.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStreamDemand,"RidgeStreaming.Demand",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FStreamDemand::RunTest(const FString&)
+{
+    auto* Mode=GEngine->GameViewport->GetWorld()->GetAuthGameMode<ARidgeGameMode>();
+    if (!Mode || !Mode->Streaming || Mode->Riders.Num()!=2) return false;
+    using Kind=FRideStreaming::ESource;
+    const auto Stream=Mode->Streaming;
+    const FVector Centre(3980000.125,-3610000.25,300.);
+    const FBox West=FBox(Centre-FVector(800.,0.,0.),Centre).ExpandBy(150.);
+    const FBox East=FBox(Centre,Centre+FVector(800.,0.,0.)).ExpandBy(150.);
+    struct FTrial
+    {
+        double Start=FPlatformTime::Seconds();
+        uint64 Since=0,Until=0;
+        int32 Phase=0,Initial=0,Visible=0;
+    };
+    const auto T=MakeShared<FTrial>();
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand(([=,this]()
+    {
+        const auto P=Stream->Inspect();
+        auto Query=RideQuery::FQuery::Current();
+        Query.Speculative=true;
+        const auto Read=Query.Support(Centre);
+        if (P.Waiting || P.Safe!=Mode->Clock.StepIndex() || FPlatformTime::Seconds()-T->Start>30.)
+        {
+            AddError(FString::Printf(TEXT("Demand phase=%d safe=%llu blocked=%d"),T->Phase,P.Safe,int32(P.Waiting)));
+            return true;
+        }
+        auto Missing=[&](){return Read.Status==RideQuery::EStatus::Missing && Read.Hits.IsEmpty();};
+        auto Hit=[&](){return Read.Status==RideQuery::EStatus::Ready && Read.Hits.Num()==1 && Read.Hits[0].Id;};
+        switch (T->Phase)
+        {
+        case 0:
+            if (!P.Idle || !P.Safe) return false;
+            T->Since=P.Safe;
+            T->Initial=P.Labels;
+            T->Visible=P.Visible;
+            Stream->DelayCompletion(14);
+            TestTrue(TEXT("Missing is not empty space"),Missing() &&
+                !Stream->Register({Kind::AI,42,East,P.Safe+300,true}) &&
+                Stream->Register({Kind::AI,42,East,P.Safe+600,false}));
+            break;
+        case 1:
+            if (!P.Pending || P.Safe==T->Since) return false;
+            TestTrue(TEXT("Late read-only request"),Missing());
+            Stream->Release(Kind::AI,42);
+            break;
+        case 2:
+            if (!P.Idle) return false;
+            TestTrue(TEXT("Cancelled lookahead never published"),P.Discarded>0 && Missing());
+            TestTrue(TEXT("Review camera"),Stream->Register({Kind::Camera,1,West+East,P.Safe+600,false}));
+            break;
+        case 3:
+        {
+            if (!P.Idle || !Hit()) return false;
+            TestTrue(TEXT("Remote review visible"),P.Visible>T->Visible);
+            const FVector Limit(Centre.X,Centre.Y,3999935.);
+            Stream->InjectMiss(FBox(Limit,Limit).ExpandBy(200.));
+            TestTrue(TEXT("Off-seat projectile"),Stream->Register({Kind::Toss,71,West,P.Safe+240,true}));
+            TestTrue(TEXT("Detached rider"),Stream->Register({Kind::Detached,72,East,P.Safe+180,true}));
+            T->Until=P.Safe+180;
+            Stream->Release(Kind::Camera,1);
+            break;
+        }
+        case 4:
+            TestTrue(TEXT("Swept path retained"),Hit() && FRideStreaming::Covers(West+East));
+            if (P.Safe+120<T->Until || !P.Idle || P.Visible!=T->Visible) return false;
+            TestTrue(TEXT("Only remote contacts retained"),P.Bodies>P.Visible && P.Safe<T->Until);
+            TestEqual(TEXT("Bounded sweep never rolled back"),P.Rollbacks,0);
+            TestTrue(TEXT("Projectile moved to other half"),Stream->Register({Kind::Toss,71,East,P.Safe+10,true}));
+            break;
+        case 5:
+            if (P.Safe<=T->Until)
+            {
+                TestTrue(TEXT("Last owner retains through expiry"),Hit() && FRideStreaming::Covers(East));
+                return false;
+            }
+            if (!Missing() || !P.Idle) return false;
+            TestEqual(TEXT("Released after last reference"),P.Labels,T->Initial);
+            UE_LOG(LogTemp,Display,TEXT("StreamDemand PASS start=%llu through=%llu end=%llu discarded=%d labels=%d"),
+                T->Since,T->Until,P.Safe,P.Discarded,P.Labels);
+            return true;
         }
         ++T->Phase;
         return false;

@@ -40,10 +40,10 @@ def scan():
 
 def test_index():
     lines = ["# 自动化用例索引", "", "> 参考资料 · 生效 · C++ 自动化测试注册名", "",
-             "由 [inventory.py](../../Scripts/Validation/inventory.py) 扫描 Tests 目录中的简单自动化注册。"
+             "由 [inventory.py](../../Scripts/Validation/inventory.py) 扫描 Tests 目录中的简单自动化注册与复合测试前缀。"
              "按[测试类型](验收索引.md)选择用例。注册名不代表已运行或通过。", ""]
     for file in sorted((ROOT / "Source/RidgeRide/Tests").rglob("*Tests.cpp")):
-        tests = re.findall(r'IMPLEMENT_SIMPLE_AUTOMATION_TEST\s*\(\s*\w+\s*,\s*"([^"]+)"', file.read_text(encoding="utf-8-sig"))
+        tests = re.findall(r'IMPLEMENT_(?:SIMPLE|COMPLEX)_AUTOMATION_TEST\s*\(\s*\w+\s*,\s*"([^"]+)"', file.read_text(encoding="utf-8-sig"))
         if tests:
             lines.append(f"- [{file.stem}](../../{file.relative_to(ROOT).as_posix()})　" + "、".join(tests))
     return "\n".join(lines) + "\n"
