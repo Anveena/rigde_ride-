@@ -1,0 +1,103 @@
+Rig,Code,Signature,Input,Name,Steps,Pose,Rotation,Hands,Feet,Hold,Extend,Return,Interrupt
+Bike,1,Any,LB,One Hander,43,OneHand,0,把/自由,踏/踏,按住,Y,回把踏,Falling
+Bike,2,Any,LT,Saran Wrap,74,Wrap,0,把/把,踏/自由,按住,Y,回把踏,Falling
+Bike,3,Any,LB+LT,Tabletop,69,Table,R62ds,把/把,踏/踏,按住,Y,回把踏,Falling
+Bike,4,Any,RB,One Legger,46,OneLeg,0,把/把,踏/自由,按住,Y,回把踏,Falling
+Bike,5,Any,LB+RB,Superman,88,Superman,0,把/把,自由/自由,按住,Y,回把踏,Falling
+Bike,6,Any,LT+RB,Candy Bar,81,Candy,0,把/把,踏/自由,按住,Y,回把踏,Falling
+Bike,7,Any,LB+LT+RB,Cliffhanger,96,Cliff,0,自由/自由,自由/自由,按住,Y,回把踏,Falling
+Bike,9,Any,LB+RT,Nac Nac,79,Nac,0,把/把,踏/自由,按住,Y,回把踏,Falling
+Bike,10,Any,LT+RT,Bar Kneel,76,Kneel,0,自由/自由,自由/自由,按住,Y,回把踏,Falling
+Bike,11,Any,LB+LT+RT,Scissors,85,Scissors,0,把/把,自由/自由,按住,Y,回把踏,Falling
+Bike,12,Any,RB+RT,Can Can,76,Can,0,把/把,踏/自由,按住,Y,回把踏,Falling
+Bike,13,Any,LB+RB+RT,Switchblade,90,Switch,0,把/把,自由/自由,按住,Y,回把踏,Falling
+Bike,14,Any,LT+RB+RT,Indian Air,92,Indian,0,把/把,自由/自由,按住,Y,回把踏,Falling
+Bike,15,Any,LB+LT+RB+RT,McMetz,104,McMetz,0,自由/把,自由/自由,按住,Y,回把踏,Falling
+Bike,17,Any,LB+Y,No Hander,57,NoHands,0,自由/自由,踏/踏,按住,无,回把踏,Falling
+Bike,18,Any,LT+Y,Heel Clicker,81,HeelClick,0,把/把,自由/自由,按住,无,回把踏,Falling
+Bike,19,Any,LB+LT+Y,Look Down,83,LookDown,P-32s,把/把,自由/自由,按住,无,回把踏,Falling
+Bike,20,Any,RB+Y,No Footer,56,NoFeet,0,把/把,自由/自由,按住,无,回把踏,Falling
+Bike,21,Any,LB+RB+Y,Bar Hop,88,BarHop,0,自由/自由,自由/自由,按住,无,回把踏,Falling
+Bike,22,Any,LT+RB+Y,Spread Eagle,85,Eagle,0,自由/自由,自由/自由,按住,无,回把踏,Falling
+Bike,23,Any,LB+LT+RB+Y,Lazy Boy,97,Lazy,0,自由/自由,自由/自由,按住,无,回把踏,Falling
+Bike,24,Any,RT+Y,Barney,64,Barney,0,把/鞍,踏/自由,按住,无,回把踏,Falling
+Bike,25,Any,LB+RT+Y,Toboggan,84,Toboggan,R34s,把/鞍,踏/踏,按住,无,回把踏,Falling
+Bike,26,Any,LT+RT+Y,Cordova,95,Cordova,0,自由/自由,自由/自由,按住,无,回把踏,Falling
+Bike,27,Any,LB+LT+RT+Y,Air Walk,98,AirWalk,0,把/把,自由/自由,按住,无,回把踏,Falling
+Bike,28,Any,RB+RT+Y,Double Can Can,94,DoubleCan,0,把/把,自由/自由,按住,无,回把踏,Falling
+Bike,29,Any,LB+RB+RT+Y,Hart Attack,103,Hart,0,把/把,自由/自由,按住,无,回把踏,Falling
+Bike,30,Any,LT+RB+RT+Y,Whipped Cat Nac,105,Whip,Y54ds,把/把,自由/自由,按住,无,回把踏,Falling
+Bike,31,Standard,LB+LT+RB+RT+Y,Summit Extension,110,Summit,Ydw+Pw,自由/把,自由/自由,定时,无,回把踏,Falling
+Bike,40,Any,RT+X,Roll,56,Roll,Rdw,把/把,踏/踏,定时,无,回把踏,Falling
+Bike,64,Any,RT 按住 ←→ 松开,360,82,Spin,Ydw,把/把,踏/踏,定时,无,回把踏,Falling
+Bike,65,Any,RT 按住 ↑↓ 松开,Backflip,95,BackFlip,Pw,把/把,踏/踏,定时,无,回把踏,Falling
+Bike,66,Any,RT 按住 ↓↑ 松开,Frontflip,98,FrontFlip,P-w,把/把,踏/踏,定时,无,回把踏,Falling
+Bike,31,Alternate,LB+LT+RB+RT+Y,Inverted Hart,110,Hart,Ydw+P-w,把/把,自由/自由,定时,无,回把踏,Falling
+Board,1,Any,LB,Indy,67,Indy,0,自由/趾,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,2,Any,LT,Melon,67,Melon,0,跟/自由,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,3,Any,LB+LT,Method,85,Method,R-48s,自由/跟,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,4,Any,RB,Shifty,56,Shifty,Y68ds,自由/自由,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,5,Any,LB+RB,Nose grab,82,Nose,0,头趾/自由,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,6,Any,LT+RB,Tail grab,82,Tail,0,自由/尾趾,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,7,Any,LB+LT+RB,Stalefish,83,Stale,0,自由/跟-15,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,9,Any,LB+RT,Japan,89,Japan,0,趾+18/自由,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,10,Any,LT+RT,Crail,87,Crail,0,自由/头趾,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,11,Any,LB+LT+RT,Seatbelt,92,Seatbelt,0,尾跟/自由,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,12,Any,RB+RT,Mute,74,BoardMute,0,趾/自由,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,13,Any,LB+RB+RT,Roast beef,78,Roast,0,自由/跟,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,14,Any,LT+RB+RT,Chicken salad,83,Chicken,0,跟/自由,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,15,Any,LB+LT+RB+RT,Rocket,94,Rocket,0,头跟/头趾,前绑/后绑,按住,Y,松抓保绑,SnowRecovery
+Board,17,Any,LB+Y,Indy 360,80,Indy,Ydw,自由/趾,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,18,Any,LT+Y,Melon 360,80,Melon,Ydw,跟/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,19,Any,LB+LT+Y,Method 360,98,Method,R-48s+Ydw,自由/跟,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,20,Any,RB+Y,Shifty 360,69,Shifty,Y68ds+Ydw,自由/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,21,Any,LB+RB+Y,Nose grab 360,95,Nose,Ydw,头趾/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,22,Any,LT+RB+Y,Tail grab 360,95,Tail,Ydw,自由/尾趾,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,23,Any,LB+LT+RB+Y,Stalefish 360,96,Stale,Ydw,自由/跟-15,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,25,Any,LB+RT+Y,Japan 360,102,Japan,Ydw,趾+18/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,26,Any,LT+RT+Y,Crail 360,100,Crail,Ydw,自由/头趾,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,27,Any,LB+LT+RT+Y,Seatbelt 360,105,Seatbelt,Ydw,尾跟/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,28,Any,RB+RT+Y,Mute 360,87,BoardMute,Ydw,趾/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,29,Any,LB+RB+RT+Y,Roast beef 360,91,Roast,Ydw,自由/跟,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,30,Any,LT+RB+RT+Y,Chicken salad 360,96,Chicken,Ydw,跟/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,24,Any,RT+Y,Rocket 360,107,Rocket,Ydw,头跟/头趾,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,31,Standard,LB+LT+RB+RT+Y,Method Rodeo,110,Method,R-48s+Ydw+Pw,自由/跟,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,40,Any,RT+X,Roll,56,Roll,Rdw,自由/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,64,Any,RT 按住 ←→ 松开,360,82,Spin,Ydw,自由/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,65,Any,RT 按住 ↑↓ 松开,Backflip,95,BackFlip,Pw,自由/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,66,Any,RT 按住 ↓↑ 松开,Frontflip,98,FrontFlip,P-w,自由/自由,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Board,31,Alternate,LB+LT+RB+RT+Y,Rocket Cork,110,Rocket,Ydw+P-w,头跟/头趾,前绑/后绑,定时,无,松抓保绑,SnowRecovery
+Skis,1,Any,LB,Spread Eagle,66,Spread,0,自由/自由,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,2,Any,LT,Daffy,71,Daffy,0,自由/自由,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,3,Any,LB+LT,Cross skis,76,Cross,0,自由/自由,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,4,Any,RB,Tuck,43,Tuck,0,自由/自由,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,5,Any,LB+RB,Safety grab,70,Safety,0,自由/右外+16,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,6,Any,LT+RB,Mute grab,83,Mute,0,右外+16/自由,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,7,Any,LB+LT+RB,Japan grab,85,JapanSki,0,自由/左内+16,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,9,Any,LB+RT,Liu Kang,86,Liu,0,自由/右外-14,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,10,Any,LT+RT,Tail grab,84,TailSki,0,自由/右尾,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,11,Any,LB+LT+RT,Octograb,94,Octo,0,左尾/右尾,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,12,Any,RB+RT,Tip grab,81,TipSki,0,自由/右头,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,13,Any,LB+RB+RT,Truck driver,88,Truck,0,左头/右头,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,14,Any,LT+RB+RT,Venom,89,Venom,0,右外-21/自由,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,15,Any,LB+LT+RB+RT,Double mute,98,DoubleMute,0,右外+16/左外+16,左绑/右绑,按住,Y,解交叉松抓保绑,SnowRecovery
+Skis,17,Any,LB+Y,Spread Eagle 360,79,Spread,Ydw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,18,Any,LT+Y,Daffy 360,84,Daffy,Ydw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,19,Any,LB+LT+Y,Cross skis 360,89,Cross,Ydw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,20,Any,RB+Y,Tuck 360,56,Tuck,Ydw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,21,Any,LB+RB+Y,Safety grab 360,83,Safety,Ydw,自由/右外+16,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,22,Any,LT+RB+Y,Mute grab 360,96,Mute,Ydw,右外+16/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,23,Any,LB+LT+RB+Y,Japan grab 360,98,JapanSki,Ydw,自由/左内+16,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,25,Any,LB+RT+Y,Liu Kang 360,99,Liu,Ydw,自由/右外-14,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,26,Any,LT+RT+Y,Tail grab 360,97,TailSki,Ydw,自由/右尾,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,27,Any,LB+LT+RT+Y,Octograb 360,107,Octo,Ydw,左尾/右尾,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,28,Any,RB+RT+Y,Tip grab 360,94,TipSki,Ydw,自由/右头,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,29,Any,LB+RB+RT+Y,Truck driver 360,101,Truck,Ydw,左头/右头,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,30,Any,LT+RB+RT+Y,Venom 360,102,Venom,Ydw,右外-21/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,24,Any,RT+Y,Double mute 360,111,DoubleMute,Ydw,右外+16/左外+16,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,31,Standard,LB+LT+RB+RT+Y,Cross Rodeo,110,Cross,Ydw+Pw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,40,Any,RT+X,Roll,56,Roll,Rdw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,64,Any,RT 按住 ←→ 松开,360,82,Spin,Ydw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,65,Any,RT 按住 ↑↓ 松开,Backflip,95,BackFlip,Pw,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,66,Any,RT 按住 ↓↑ 松开,Frontflip,98,FrontFlip,P-w,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery
+Skis,31,Alternate,LB+LT+RB+RT+Y,Daffy Cork,110,Daffy,Ydw+P-w,自由/自由,左绑/右绑,定时,无,解交叉松抓保绑,SnowRecovery

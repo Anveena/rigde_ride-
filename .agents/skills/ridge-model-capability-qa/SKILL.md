@@ -63,3 +63,36 @@ foreach ($label in 'Add','Rename','Skin') {
 - [代码扫描](../../../Scripts/Validation/check_loadout_branches.py)核对生产 C++ 字面值、路径、序号、型号解析、合法类别和改名样本。findings.csv 应只有表头，fixtures.csv 全部为 True。覆盖词法检查，间接调用仍需动态回放。
 - [选装](../../../Scripts/Validation/test_loadout_menu.py)核对单人、双人、卡片、车架拒绝、实际预览、分席发车、换装名称和招牌动作旋向。按 results.csv、game.log 与 Saved/Reports/Assets 截图逐项复核，持续加载或缺网格要保留原图并独立复测。[回放](../../../Scripts/Validation/test_loadout_replay.py)按 parity.csv 比较每组双席前 620 步、消费输入、事件和查询，检查互投命中、体力恢复、招牌动作、换装和重试。首差查 first.csv。复算时把包参数换成原始结果目录，另选新输出并加 --from-raw。保留每轮 run.json 的进程及后台采样。
 - 另跑[完整回归与输入](../ridge-playtest/SKILL.md#int-与-phy)、[协议与场地更新](../ridge-world-data/SKILL.md#工具链与互读)。仅数据包由完整基包轮转管理，禁止覆盖旧实验或改统一指针。
+
+## 骨架动作与接触接口
+
+ART-02 对照[接口规范](../../../Docs/Art/Standards/骨架动作与接触接口.md)。固定工程根、G23 对应的完整包、UE 5.9 Python、Blender 5.3.1 与现有 Saved/Work/Tools/hero_deps 下的 python-fcl。样本 GLB 只读，扰动只在内存进行。按根协议持锁执行包回归。每轮换新输出目录，保留失败现场。
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$env:UE_59_ROOT=(Get-ItemProperty 'HKCU:/Software/Epic Games/Unreal Engine/Builds').'5.9'
+$py="$env:UE_59_ROOT/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe"
+$blender=$env:BLENDER_EXE
+if (!$blender) { $blender="O:/Program Files/Blender Foundation/Blender 5.3/blender.exe" }
+$pkg=Get-Content Saved/Packages/Win64/Unified/current.txt -First 1
+$id=Get-Date -Format yyyyMMddHHmmss
+$out="$PWD/Saved/Reports/Tests/Loadout/G24/$id"
+New-Item -ItemType Directory $out | Out-Null
+foreach ($name in 'actions','batches') {
+    & $py -I -B -X utf8 "Scripts/Validation/test_rig_$name.py" "$out/$name" *> "$out/$name.log"
+    if ($LASTEXITCODE) { throw "ART-02 $name" }
+}
+& $blender -b --factory-startup --python-exit-code 1 -P Scripts/Validation/inspect_xv.py -- --asset Assets/Vehicles/Snowboards/Snowboard01/Export/Snowboard01.glb --output "$out/Board" *> "$out/Board.log"
+if ($LASTEXITCODE) { throw 'Board gauge' }
+& $blender -b --factory-startup --python-exit-code 1 -P Scripts/Validation/test_rig_exports.py -- "$out/Rig" *> "$out/Rig.log"
+if ($LASTEXITCODE) { throw 'Rig diagnostics' }
+Get-Content "$out/Rig/assessment.json"
+./Scripts/Validation/Test-Unified.ps1 -Package $pkg -Suite Full -Batch "${id}Full"
+./Scripts/Validation/Test-RideModes.ps1 -Package $pkg -Batch "${id}Modes"
+./Scripts/Validation/Test-Reproduction.ps1 -Package $pkg -Batch "${id}Replay"
+~~~
+
+- [动作](../../../Scripts/Validation/test_rig_actions.py)核对生产表、99 组输入、两种满槽分支和基础动作。按 cases.csv 查字段、行号、重复项和拒绝原因。姿态与旋转的独立预期随实现复审。另在 Full 的 Bike.log 核对 Style 的成功与过晚落地、StyleAnchors、SnowAnchors 和登车记录。四档回放与跨场地按[玩法验证](../ridge-playtest/SKILL.md#int-与-phy)判。
+- [批次](../../../Scripts/Validation/test_rig_batches.py)核对库存、主导出、代理能力、依赖、回归和例外。逐项核对 inventory.csv、sources.csv 与 fixtures.csv，反序仍成功，坏定义、漏件和超批等逐一拒绝。新增库存先复核授权再更新清单。
+- [导出](../../../Scripts/Validation/test_rig_exports.py)复用资产清点、Ski02 实体和靴底量规。[判据](../../../Scripts/Validation/rig_contract.py)对当前参考层级生效。核对 exports.json 的源摘要与节点索引，cases.json 每项 passed 为真且诊断匹配。按样本、节点或步号查实际值和期望。Board/measure.json 检查实物左前脚，右前脚只做配对夹具。ski.json 的各动作九对距离逐步须为正，移除错高应相交。
+- **单独判资产。** 退出码只判采集与诊断。assessment.json 的 FAIL 仍是试配失败。按 Rider01-gaps.json 查缺骨和父件，按 pedal.json 回算每步锚点、屈曲与鞋底间隙，interpolation.json 留帧间超限。采样 0 至 120，步号除 4 加 1 为原 30 fps 帧，末帧闭环。已知缺陷作为负样本，变更后须保留旧结果并独立复测。正例、合成重接触和代理均不得代替正式配装。
