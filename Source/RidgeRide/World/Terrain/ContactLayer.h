@@ -11,6 +11,7 @@ class FRideContactLayer
     };
     TMap<FIntPoint,FPatch> Tiles;
 public:
+    bool HasPatch(FIntPoint Key) const { return Tiles.Contains(Key); }
     uint32 DataCRC=0;
     bool Load(const FString& Path, uint32 TerrainCRC);
     bool Sample(double X,double Y,RideSurface::FSurface& Out) const;

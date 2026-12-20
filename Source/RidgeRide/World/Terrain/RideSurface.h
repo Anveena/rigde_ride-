@@ -28,6 +28,7 @@ namespace RideSurface
     };
 
     FSurface Sample(double X, double Y);
+    FSurface BaseSupport(FVector Ceiling);
     // Isolate the active rider's candidate list from interpolation and other seats.
     void ResetSupportCursor();
     // Base terrain uses XY. Moving contacts must also supply a vertical reference.

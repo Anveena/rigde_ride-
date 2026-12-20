@@ -3,12 +3,17 @@
 #include "CoreMinimal.h"
 
 struct FRideWorld;
+struct FRideCapsule;
+namespace RideSurface { struct FFeature; }
 
 // Bound once per immutable world. The snapshot envelope supplies the world
 // instance, and the impact source distinguishes objects, trees and trail pieces.
 class FContactIdentity
 {
 public:
+    static TPair<uint64,uint64> TreeKey(FVector Base);
+    static TPair<uint64,uint64> TrailKey(const RideSurface::FFeature& O);
+    static TPair<uint64,uint64> PostKey(const FRideCapsule& Post);
     FString Digest;
     bool Build(const FRideWorld& World);
     bool Current(const FRideWorld& World) const;

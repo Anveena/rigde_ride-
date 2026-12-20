@@ -310,7 +310,7 @@ namespace WorldMessages
                     Shape=MakeShareable(Shared.release_shape());
                 }
                 if (Shape->layer()!=Ref.layer()) return false;
-                auto& Hit=Hits.Add_GetRef({Item.stable_id(),Shape->part().stable_id(),Position,Item.yaw_deg(),Shape,{}});
+                auto& Hit=Hits.Add_GetRef({Item.stable_id(),Shape->part().stable_id(),Position,Item.yaw_deg(),Shape,{},Box});
                 Error=FString::Printf(TEXT("%s page %d candidate budget"),*Data->Path,I);
                 if (!Candidates(Hit,Boxes,Budget)) return false;
             }

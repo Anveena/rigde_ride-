@@ -122,7 +122,7 @@ namespace MountainMap
             if (Ar.IsError() || Post.Start.ContainsNaN() || Post.End.ContainsNaN() ||
                 !(Post.Radius>0. && Post.Radius<10000.)) return false;
             Post.bSolid=true;
-            Map.Solids.FindOrAdd(Cell(Post.Start)).Add(Post);
+            Map.AddPost(Post);
         }
         Map.VisualOffset=File->Tell();
         return !Ar.IsError() && Ar.AtEnd() && Map.VisualOffset<File->TotalSize();

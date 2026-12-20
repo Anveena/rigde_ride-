@@ -15,6 +15,7 @@ namespace WorldMessages
         double Yaw;
         TSharedPtr<const ridge::runtime::Shape> Definition;
         TArray<int32> CandidateTriangles;
+        FBox Bounds{ForceInit};
     };
 
     struct FPageRead { int32 Page; int64 Offset; uint32 Length; };

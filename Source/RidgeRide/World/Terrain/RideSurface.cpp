@@ -1,4 +1,5 @@
 #include "RideSurface.h"
+#include "World/Collision/WorldQuery.h"
 #include "Debug/RideBaseline.h"
 #include "World/Terrain/GradeProfile.h"
 #include "World/Terrain/MountainData.h"
@@ -34,7 +35,7 @@ namespace RideSurface
     }
     double ClearCamera(const FVector& Focus,const FVector& Arm)
     {
-        return Mountain() ? MountainMap::ClearCamera(Focus,Arm) : 1.;
+        return RideQuery::FQuery::Current().CameraLimit(Focus,Arm);
     }
     const FCourse& Course() { return FRideWorld::Get(); }
     TConstArrayView<FFeature> Objects() { return MountainMap::Trails().Objects; }
@@ -127,6 +128,16 @@ namespace RideSurface
         Cursor={};
     }
 
+    FSurface BaseSupport(FVector Ceiling)
+    {
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Probe) return Probe->Ground(Ceiling.X,Ceiling.Y);
+#endif
+        const FTerrainSource Source;
+        return Source.World.Mesh.IsEmpty() ? Source.Base(Ceiling.X,Ceiling.Y)
+            : Source.Map.Imported.Sample(Ceiling.X,Ceiling.Y,Ceiling.Z);
+    }
+
     FSurface Support(const FVector& P,double ReachCm,int32* Body)
     {
         RIDGE_COUNT(Support,1);
@@ -134,12 +145,9 @@ namespace RideSurface
 #if WITH_DEV_AUTOMATION_TESTS
         if (Probe) return Probe->Ground(P.X,P.Y);
 #endif
-        const FTerrainSource Source;
-        const auto& W=Source.World;
         const double Ceiling=P.Z+ReachCm;
-        FSurface Result=W.Mesh.IsEmpty() ? Source.Base(P.X,P.Y)
-            : Source.Map.Imported.Sample(P.X,P.Y,Ceiling);
-        const auto& Scene=W.Contacts.ForQuery();
+        FSurface Result=BaseSupport(FVector(P.X,P.Y,Ceiling));
+        const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
         if (Scene.Bodies.IsEmpty()) return Result;
         // Generation is checked before touching the per-thread candidate view.
         const int32 Index=Scene.Support(FVector(P.X,P.Y,Ceiling),Result.Height,Result.Gradient,&Cursor);

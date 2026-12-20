@@ -37,6 +37,31 @@ namespace
     };
 }
 
+TPair<uint64,uint64> FContactIdentity::TreeKey(FVector Base)
+{
+    FContactDigest Key;
+    Key.Point(Base);
+    return Key.LegacyKey();
+}
+
+TPair<uint64,uint64> FContactIdentity::TrailKey(const RideSurface::FFeature& O)
+{
+    FContactDigest Key;
+    Key.Add(O.Kind,O.Height);
+    Key.Point(O.A);
+    Key.Point(O.B);
+    return Key.LegacyKey();
+}
+
+TPair<uint64,uint64> FContactIdentity::PostKey(const FRideCapsule& Post)
+{
+    FContactDigest Key;
+    Key.Point(Post.Start);
+    Key.Point(Post.End);
+    Key.Add(Post.Radius);
+    return Key.LegacyKey();
+}
+
 bool FContactIdentity::FTable::Add(FKey Key)
 {
     const int32 Slot=Keys.Add(Key);
@@ -144,19 +169,13 @@ bool FContactIdentity::Build(const FRideWorld& W)
     D.Add(Map.Trees.Num());
     for (const auto& P : Map.Trees)
     {
-        FContactDigest Key;
-        Key.Point(P);
-        Trees.Add(Key.LegacyKey());
+        Trees.Add(TreeKey(P));
         D.Point(P);
     }
     D.Add(Map.Roads.Objects.Num());
     for (const auto& O : Map.Roads.Objects)
     {
-        FContactDigest Key;
-        Key.Add(O.Kind,O.Height);
-        Key.Point(O.A);
-        Key.Point(O.B);
-        Trails.Add(Key.LegacyKey());
+        Trails.Add(TrailKey(O));
         D.Add(O.Kind,O.Height);
         D.Point(O.A);
         D.Point(O.B);

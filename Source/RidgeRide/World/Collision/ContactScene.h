@@ -32,6 +32,14 @@ struct FSupportFace
 {
     FVector A, U, V, Normal;
     FVector2D Min, Max;
+    static bool HeightAt(FVector P,FVector A,FVector U,FVector V,FVector N,double& Z)
+    {
+        if (N.Z<=1.e-8) return false;
+        const double S=((P-A)^V).Z/N.Z, T=(U^(P-A)).Z/N.Z;
+        if (S< -1.e-7 || T< -1.e-7 || S+T>1.0000001) return false;
+        Z=A.Z+U.Z*S+V.Z*T;
+        return Z<=P.Z;
+    }
 };
 struct FContactBody : FContactMesh
 {
@@ -116,9 +124,11 @@ struct FContactScene
         TConstArrayView<int32> List;
     };
     bool ContactBefore(const FContactBody& X,const FContactBody& Y) const;
+    bool InstanceBefore(uint64 X,uint64 Y) const;
     int32 Support(const FVector& P, double& Height, FVector2D& Gradient,FSupportCursor* Cursor=nullptr) const;
     FWorldHit Sweep(const FVector& Start, const FVector& End, double Radius) const;
     void Volumes(const FVector& A, const FVector& B, FVolumeQuery& Work) const;
+    void Candidates(const FBox& Region,EContactRole Role,TArray<int32,TInlineAllocator<16>>& Out) const;
 
 private:
     struct FResidency
@@ -158,5 +168,4 @@ private:
     static constexpr int64 LinkBytes=4*sizeof(int32);
     static constexpr int64 FaceBytes=2*sizeof(FSupportFace);
     void IndexSupport(FCell& Target,FIntPoint Key,int32 Index,int64& Bytes);
-    void Candidates(const FBox& Region,EContactRole Role,TArray<int32,TInlineAllocator<16>>& Out) const;
 };

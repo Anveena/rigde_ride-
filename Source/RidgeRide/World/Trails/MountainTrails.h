@@ -7,6 +7,7 @@ struct FRideCapsule;
 
 namespace MountainMap
 {
+    FIntPoint ObjectCell(FVector P);
     using FCameraCapsules = TArray<FRideCapsule,TInlineAllocator<8>>;
     struct FFieldWriter;
     using RideSurface::ESurface;

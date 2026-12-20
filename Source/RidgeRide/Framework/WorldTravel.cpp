@@ -73,7 +73,7 @@ TWeakPtr<FResidentRide> FRideTravel::ResidentForTest() const
 }
 #endif
 
-uint64 FRideTravel::WorldId() const
+uint64 FRideTravel::WorldId()
 {
     return FResidentRide::Active()->Instance;
 }

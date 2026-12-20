@@ -8,7 +8,7 @@ namespace MountainMap
 {
     static constexpr double DX=1400./FTrails::Dim;
 
-    static FIntPoint ObjectCell(FVector P)
+    FIntPoint ObjectCell(FVector P)
     {
         return FIntPoint(FMath::FloorToInt32(P.X/1600.),FMath::FloorToInt32(P.Y/1600.));
     }

@@ -25,7 +25,7 @@ namespace MountainMap
                     return false;
             if (V[3]<=V[2] || V[4]<=0. || V[4]>60.) return false;
             const FVector Base(V[0],V[1],V[2]);
-            Solids.FindOrAdd(Cell(Base)).Add({Base,FVector(V[0],V[1],V[3]),V[4],true});
+            AddPost({Base,FVector(V[0],V[1],V[3]),V[4],true});
         }
         UE_LOG(LogTemp,Display,TEXT("Mesh ride loaded %d solid contacts"),Lines.Num());
         return true;

@@ -1,4 +1,5 @@
 #include "ContactScene.h"
+#include "QueryGeometry.h"
 #include "Debug/RideBaseline.h"
 #include <atomic>
 
@@ -131,7 +132,8 @@ void FContactScene::Candidates(const FBox& Region,EContactRole Role,TArray<int32
     {
         if (const auto* Bucket=Cells.Find({X,Y}))
         {
-            const auto& List=Role==EContactRole::Solid ? Bucket->Solids : Bucket->Volumes;
+            const auto& List=Role==EContactRole::Solid ? Bucket->Solids :
+                Role==EContactRole::Support ? Bucket->Supports : Bucket->Volumes;
             RIDGE_COUNT(Candidates,List.Num());
             for (int32 I : List) if (Bodies[I].Bounds.Intersect(Region)) Out.AddUnique(I);
         }
@@ -143,9 +145,14 @@ void FContactScene::Candidates(const FBox& Region,EContactRole Role,TArray<int32
 bool FContactScene::ContactBefore(const FContactBody& X,const FContactBody& Y) const
 {
     if (X.Id==Y.Id) return X.PartId<Y.PartId;
-    const auto* XOffset=Instances.Find(X.Id);
-    const auto* YOffset=Instances.Find(Y.Id);
-    if (!XOffset || !YOffset) return XOffset || (!YOffset && X.Id<Y.Id);
+    return InstanceBefore(X.Id,Y.Id);
+}
+
+bool FContactScene::InstanceBefore(uint64 X,uint64 Y) const
+{
+    const auto* XOffset=Instances.Find(X);
+    const auto* YOffset=Instances.Find(Y);
+    if (!XOffset || !YOffset) return XOffset || (!YOffset && X<Y);
     const auto* XKey=Labels.GetData()+*XOffset;
     const auto* YKey=Labels.GetData()+*YOffset;
     const int32 XLength=FCStringAnsi::Strlen(XKey), YLength=FCStringAnsi::Strlen(YKey);
@@ -201,10 +208,9 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
             const FVector& U=Face.U;
             const FVector& V=Face.V;
             const FVector& N=Face.Normal;
-            const double S=((P-A)^V).Z/N.Z, T=(U^(P-A)).Z/N.Z;
-            if (S< -1.e-7 || T< -1.e-7 || S+T>1.0000001) continue;
-            const double Z=A.Z+U.Z*S+V.Z*T;
-            if (Z<=P.Z && (Z>Height || (Z==Height && Found!=INDEX_NONE && ContactBefore(Body,Bodies[Found]))))
+            double Z;
+            if (FSupportFace::HeightAt(P,A,U,V,N,Z) &&
+                (Z>Height || (Z==Height && Found!=INDEX_NONE && ContactBefore(Body,Bodies[Found]))))
             {
                 Height=Z;
                 Gradient=FVector2D(-N.X/N.Z,-N.Y/N.Z);
@@ -234,7 +240,8 @@ FWorldHit FContactScene::Sweep(const FVector& Start, const FVector& End, double 
             // Advance to the separating plane of the closest triangle feature.
             // Re-evaluate when the closest point changes from face to edge or vertex.
             double T=0.;
-            for (int32 Iteration=0;Iteration<16 && T<=Hit.Time;++Iteration)
+            int32 Iteration=0;
+            for (;Iteration<16 && T<=Hit.Time;++Iteration)
             {
                 const FVector Center=Start+Motion*T;
                 const FVector Point=FMath::ClosestPointOnTriangleToPoint(Center,A,B,C);
@@ -250,6 +257,16 @@ FWorldHit FContactScene::Sweep(const FVector& Start, const FVector& End, double 
                     break;
                 }
                 T+=(Distance-Radius)/Closing;
+            }
+            // A near-tangent cast may exhaust conservative advancement. Keep the
+            // solver's approach-only rule and existing converged contact values.
+            if (Iteration==16 && T<=Hit.Time)
+            {
+                RideQuery::FContact Exact;
+                if (RideQuery::Triangle(Start,End,FVector::ZeroVector,Radius,A,B,C,Exact) &&
+                    -(Motion|Exact.Normal)>1.e-7 && (Exact.Time<Hit.Time ||
+                    (Exact.Time==Hit.Time && (Hit.Body==INDEX_NONE || ContactBefore(Body,Bodies[Hit.Body])))))
+                    Hit={I,Exact.Time,Exact.Normal,Exact.Point};
             }
         }
     }

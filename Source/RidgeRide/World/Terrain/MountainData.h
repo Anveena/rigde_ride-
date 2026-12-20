@@ -40,6 +40,12 @@ namespace MountainMap
         TMap<FIntPoint,TArray<int32>> Cells;
         int64 VisualOffset=0;
         TMap<FIntPoint,TArray<FRideCapsule>> Solids;
+        double PostReach=0.; // XY distance from the indexed base to the farthest point.
+        void AddPost(const FRideCapsule& Post)
+        {
+            PostReach=FMath::Max(PostReach,FVector::Dist2D(Post.Start,Post.End)+Post.Radius);
+            Solids.FindOrAdd(Cell(Post.Start)).Add(Post);
+        }
         int32 Spawn=0;
         void AddTree(const FVector& P) { Cells.FindOrAdd(Cell(P)).Add(Trees.Add(P)); }
 
