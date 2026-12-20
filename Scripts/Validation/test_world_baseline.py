@@ -72,7 +72,8 @@ def fixture(case, source, temp):
     for key in wire.STREAMS:
         if key in scene:
             catalog["files"].remove(scene.pop(key))
-    files = wire.object_files(scene,data)
+    installed = wire.pb.ObjectDirectory.FromString((source/"CollisionLab.objects.pb").read_bytes())
+    files = wire.object_files(scene,data,legacy=not installed.HasField("identity_version"))
     catalog["files"].extend(files)
     files[wire.PHYSICS] = (source/wire.PHYSICS).read_bytes()
     files[wire.CATALOG] = wire.catalog_bytes(source,catalog,overrides=files)

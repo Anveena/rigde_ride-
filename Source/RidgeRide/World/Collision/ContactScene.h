@@ -35,7 +35,7 @@ struct FSupportFace
 };
 struct FContactBody : FContactMesh
 {
-    FName Id;
+    uint64 Id=0, PartId=0; // Stable contact key is the pair, never the body array index.
     EContactRole Role{};
     int32 Material=0;
     TArray<FSupportFace> UpwardFaces;
@@ -67,11 +67,22 @@ struct FContactScene
     TArray<FContactMaterial> Materials;
     TArray<FTrailProfile> Trails;
     TArray<FContactBody> Bodies;
+    // Per-world ASCII storage. Offsets survive array growth, world copies and moves.
+    TMap<uint64,int64> Instances;
+    TArray64<ANSICHAR> Labels;
+    TMap<uint64,FString> PartNames;
+    FString Label(uint64 Id) const
+    {
+        const int64* Offset=Instances.Find(Id);
+        return Offset ? FString(ANSI_TO_TCHAR(Labels.GetData()+*Offset)) : FString();
+    }
 
 #if WITH_DEV_AUTOMATION_TESTS && UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
     bool ReadBodies(const FJsonObject& Data);
 #endif
-    bool AddBody(FContactBody&& Body);
+    // The production loader shares one byte allowance with templates and expanded geometry.
+    bool AddBody(FContactBody&& Body,int64* Remaining=nullptr);
+    const TCHAR* IndexError=TEXT("");
     int32 VolumeCapacity() const { return FMath::Min(MaxVolumesPerCell,512); }
     // A cursor is valid only for the lifetime of one immutable scene.
     struct FSupportCursor
@@ -87,6 +98,7 @@ struct FContactScene
 private:
     friend struct FObjectTrialAudit;
     friend class FContactIndexTest;
+    friend class FSpatialCapacityTest;
     struct FCell
     {
         TArray<int32> Supports,Solids,Volumes;
@@ -103,9 +115,13 @@ private:
     };
     TMap<FIntPoint,FCell,FDefaultSetAllocator,FCellKeys> Cells;
     int32 TileBudget=1024*1024; // Conservative bound on fine-grid references.
-    int32 CellBudget=8*1024*1024;
     int32 MaxVolumesPerCell=0;
-    int32 FaceBudget=4*1024*1024;
-    void IndexSupport(FCell& Target,FIntPoint Key,int32 Index);
+    int64 PrivateIndexBytes=INDEX_NONE;
+    int32 FaceBudget=INDEX_NONE; // Optional test quota. Production charges upward faces by byte.
+    // Charge map slack and hash storage for each new cell, list slack for every reference.
+    static constexpr int64 CellBytes=2*(sizeof(FCell)+sizeof(FIntPoint)+4*sizeof(int32));
+    static constexpr int64 LinkBytes=4*sizeof(int32);
+    static constexpr int64 FaceBytes=2*sizeof(FSupportFace);
+    void IndexSupport(FCell& Target,FIntPoint Key,int32 Index,int64& Bytes);
     void Candidates(const FBox& Region,EContactRole Role,TArray<int32,TInlineAllocator<16>>& Out) const;
 };

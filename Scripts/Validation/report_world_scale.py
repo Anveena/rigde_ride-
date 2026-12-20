@@ -58,12 +58,17 @@ def summarize(folder):
 
 
 def compare_live(before,after):
+    require(read_table(before/"fixtures.csv")==read_table(after/"fixtures.csv"),"different PB fixtures")
+    compare_traces(before,after)
+
+
+def compare_traces(before,after):
+    """Run only after the caller has verified fixture equality or a lossless format migration."""
     def rows(folder):
         return {(r["level"],r["case"],r["group"],r["mode"],r["iteration"]):r
                 for r in read_table(folder/"summary.csv")}
     old,new=rows(before),rows(after)
     require(old.keys()==new.keys() and len(new)==105,"incomplete before/after")
-    require(read_table(before/"fixtures.csv")==read_table(after/"fixtures.csv"),"different PB fixtures")
     controls={}
     comparison=[]
     for key,row in new.items():

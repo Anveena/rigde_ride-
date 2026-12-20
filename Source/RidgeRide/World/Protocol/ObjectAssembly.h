@@ -7,8 +7,8 @@
 // Native assembly is shared with development-only protocol equivalence tests.
 namespace ObjectAssembly
 {
+    // MaxInstances and MaxBytes apply only to the frozen A/B/C/D trial readers.
     constexpr int32 MaxInstances=10000;
-    constexpr int32 MaxWorldInstances=1000000;
     constexpr int32 MaxBytes=16*1024*1024;
     constexpr int32 MaxBlock=1024*1024;
 
@@ -20,6 +20,44 @@ namespace ObjectAssembly
         return true;
     }
 
+    inline bool ObjectId(const std::string& Id)
+    {
+        return ValidId(Id) && FCharAnsi::IsAlpha(Id.front()) && FCStringAnsi::Stricmp(Id.c_str(),"none")!=0;
+    }
+
+    constexpr uint64 Basis=14695981039346656037ull;
+    inline uint64 Mix(uint64 Hash,uint8 Byte) { return (Hash^Byte)*1099511628211ull; }
+
+    inline uint64 StableId(const std::string& Name)
+    {
+        uint64 Hash=Basis;
+        for (char C : Name) Hash=Mix(Hash,uint8(FCharAnsi::ToLower(C)));
+        return Hash;
+    }
+
+    inline std::string LegacyPart(const std::string& Role,const FContactMesh& Mesh)
+    {
+        uint64 Hash=Basis;
+        auto Append=[&](uint64 Word,int32 Size)
+        {
+            for (int32 I=0;I<Size;++I) { Hash=Mix(Hash,uint8(Word)); Word>>=8; }
+        };
+        for (const auto& P : Mesh.Points)
+            for (double V : {P.X,P.Y,P.Z}) Append(uint64(int64(FMath::RoundHalfToEven(V*1.e6))),8);
+        for (int32 I : Mesh.Indices) Append(uint32(I),4);
+        return Role+"_"+TCHAR_TO_ANSI(*FString::Printf(TEXT("%016llx"),Hash));
+    }
+
+    inline uint64 Remember(FContactScene& Scene,const std::string& Label,bool Unique,uint64 Expected=0)
+    {
+        const uint64 Id=StableId(Label);
+        if (!Id || (Expected && Id!=Expected)) return 0;
+        const int64 Offset=Scene.Labels.Num();
+        if (Scene.Instances.FindOrAdd(Id,Offset)!=Offset) return Unique ? 0 : Id;
+        Scene.Labels.Append(Label.c_str(),int64(Label.size()+1));
+        return Id;
+    }
+
     template<class T> bool Triple(const T& Values,FVector& V)
     {
         if (Values.size()!=3) return false;
@@ -29,8 +67,8 @@ namespace ObjectAssembly
 
     template<class T> bool Geometry(const T& G,FContactMesh& M)
     {
-        if (!G.xyz_cm_size() || G.xyz_cm_size()%3 || G.xyz_cm_size()>900000 ||
-            !G.indices_size() || G.indices_size()%3 || G.indices_size()>300000) return false;
+        if (!G.xyz_cm_size() || G.xyz_cm_size()%3 ||
+            !G.indices_size() || G.indices_size()%3) return false;
         M.Points.Reserve(G.xyz_cm_size()/3);
         M.Indices.Reserve(G.indices_size());
         for (int32 I=0;I<G.xyz_cm_size();I+=3)
@@ -48,13 +86,13 @@ namespace ObjectAssembly
         return true;
     }
 
-    template<class T> bool Body(const T& B,const FContactScene& Scene,FContactBody& V)
+    template<class T> bool Body(const T& B,FContactScene& Scene,FContactBody& V)
     {
         if (!ValidId(B.material_id()) || !Geometry(B.geometry(),V)) return false;
         if constexpr (requires { B.id(); })
         {
             if (!ValidId(B.id())) return false;
-            V.Id=FName(UTF8_TO_TCHAR(B.id().c_str()));
+            V.Id=Remember(Scene,B.id(),false);
         }
         if (B.role()=="solid") V.Role=EContactRole::Solid;
         else if (B.role()=="support") V.Role=EContactRole::Support;
@@ -62,15 +100,15 @@ namespace ObjectAssembly
         else return false;
         RIDGE_PHASE(Reference);
         // ValidId has already limited this key to ASCII.
-        const FName Name(B.material_id().c_str());
+        const FName Name(B.material_id().c_str(),FNAME_Find);
         V.Material=Scene.Materials.IndexOfByPredicate([&](const FContactMaterial& M){return Name==M.Name;});
         return V.Material!=INDEX_NONE;
     }
 
-    template<class T> bool Visual(const T& S,FWorldVisual& V)
+    template<class T> bool Visual(const T& S,FWorldVisual& V,FContactScene& Scene)
     {
         if (!ValidId(S.id())) return false;
-        V.Id=FName(UTF8_TO_TCHAR(S.id().c_str()));
+        V.Id=Remember(Scene,S.id(),false);
         if (S.has_panel())
             return S.mesh().empty() && !S.has_yaw_deg() && !S.origin_cm_size() && !S.size_cm_size() &&
                 Geometry(S.panel(),V.Panel) && Triple(S.color(),V.Color);
@@ -98,6 +136,7 @@ namespace ObjectAssembly
 
     struct FTemplate
     {
+        std::string KeyText;
         TArray<FContactBody> Parts;
         TArray<FWorldVisual> Visuals;
     };
@@ -106,45 +145,87 @@ namespace ObjectAssembly
     {
         FRideWorld& World;
         TMap<FName,FTemplate> Definitions;
-        TSet<FName> Seen;
-        int64 Remaining=MaxBytes*4;
-        int32 InstanceLimit=MaxInstances;
+        int64 Remaining=MAX_int64;
+        const TCHAR* Failure=TEXT("");
+        int64 Faces=0;
+        FBox Bounds{ForceInit};
+        uint64 First=0,Last=0;
 
         explicit FAssembly(FRideWorld& InWorld) : World(InWorld) {}
 
-        void Reserve(int32 Count)
+        static int64 MeshBytes(const FContactMesh& M)
         {
-            Seen.Reserve(Count);
-            World.Contacts.Bodies.Reserve(Count);
-            World.Visuals.Reserve(Count);
+            return int64(M.Points.Num())*sizeof(FVector)+int64(M.Indices.Num())*sizeof(int32);
         }
 
-        bool Place(FName Id,FName Key,const FVector& Origin,double Yaw)
+        // No reservation from an unverified total. Use the cheapest possible expansion
+        // to reject impossible worlds, then charge the actual templates and index.
+        bool Reserve(int32 Count)
+        {
+            int64 Minimum=MAX_int64;
+            int32 Parts=MAX_int32,Views=MAX_int32;
+            for (const auto& Pair : Definitions)
+            {
+                const auto& Def=Pair.Value;
+                Parts=FMath::Min(Parts,Def.Parts.Num());
+                Views=FMath::Min(Views,Def.Visuals.Num());
+                int64 Cost=0;
+                for (const auto& P : Def.Parts) Cost+=2*sizeof(P)+MeshBytes(P);
+                for (const auto& V : Def.Visuals) Cost+=2*sizeof(V)+MeshBytes(V.Panel)+V.Mesh.GetAllocatedSize();
+                Minimum=FMath::Min(Minimum,Cost);
+            }
+            if (Count<=0 || Definitions.IsEmpty()) return false;
+            const int64 TableBytes=Count*int64(2*(sizeof(TPair<uint64,int64>)+4*sizeof(int32)));
+            if (Remaining<TableBytes || Minimum>(Remaining-TableBytes)/Count ||
+                Parts>MAX_int32/Count || Views>MAX_int32/Count) return false;
+            Remaining-=TableBytes;
+            World.Contacts.Instances.Reserve(Count);
+            World.Contacts.Bodies.Reserve(Parts*Count);
+            World.Visuals.Reserve(Views*Count);
+            return true;
+        }
+
+        bool Place(const std::string& Label,FName Key,const FVector& Origin,double Yaw,
+                   const std::string* Reference=nullptr,uint64 Expected=0)
         {
             const FTemplate* Def;
+            uint64 Id;
+            Failure=TEXT(" budget");
+            Remaining-=int64(Label.size()+1)*2;
+            if (Remaining<0) return false;
+            Failure=TEXT("");
             {
                 RIDGE_PHASE(Reference);
-                bool Duplicate=false;
-                Seen.Add(Id,&Duplicate);
                 Def=Definitions.Find(Key);
-                if (Id.IsNone() || Duplicate || !Def || Seen.Num()>InstanceLimit) return false;
+                if (!Def || (Reference && *Reference!=Def->KeyText) || !ObjectId(Label)) return false;
+                Id=Remember(World.Contacts,Label,true,Expected);
+                if (!Id) { Failure=TEXT(" duplicate or conflicting stable_id"); return false; }
             }
-            if (Origin.ContainsNaN() || Origin.GetAbsMax()>=2000000. ||
+            if (!First) First=Id;
+            Last=Id;
+            if (Origin.ContainsNaN() || Origin.GetAbsMax()>4000000. ||
                 !FMath::IsFinite(Yaw) || FMath::Abs(Yaw)>360.) return false;
             double C,S;
             FMath::SinCos(&S,&C,FMath::DegreesToRadians(Yaw));
             for (const auto& Part : Def->Parts)
             {
-                Remaining-=sizeof(Part)+Part.Points.Num()*sizeof(FVector)+Part.Indices.Num()*sizeof(int32);
-                if (Remaining<0) return false;
+                Remaining-=2*sizeof(Part)+MeshBytes(Part);
+                if (Remaining<0) { Failure=TEXT(" body budget"); return false; }
                 FContactBody V=Part;
                 V.Id=Id;
-                if (!Transform(V,Origin,C,S) || !World.Contacts.AddBody(MoveTemp(V))) return false;
+                if (!Transform(V,Origin,C,S)) return false;
+                Faces+=V.Indices.Num()/3;
+                Bounds+=V.Bounds;
+                if (!World.Contacts.AddBody(MoveTemp(V),&Remaining))
+                {
+                    Failure=World.Contacts.IndexError;
+                    return false;
+                }
             }
             for (const auto& Src : Def->Visuals)
             {
-                Remaining-=sizeof(Src)+Src.Panel.Points.Num()*sizeof(FVector)+Src.Panel.Indices.Num()*sizeof(int32)+Src.Mesh.GetAllocatedSize();
-                if (Remaining<0) return false;
+                Remaining-=2*sizeof(Src)+MeshBytes(Src.Panel)+Src.Mesh.GetAllocatedSize();
+                if (Remaining<0 || World.Visuals.Num()==MAX_int32) { Failure=TEXT(" visual budget"); return false; }
                 auto& V=World.Visuals.Add_GetRef(Src);
                 V.Id=Id;
                 if (V.Mesh.IsEmpty())

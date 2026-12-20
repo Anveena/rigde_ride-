@@ -30,7 +30,7 @@ def source_path(value, allowed):
     return path
 
 
-def check_scene(entry, workspace=ROOT):
+def check_scene(entry, workspace=ROOT, *, compact=False):
     name = entry["id"]
     require(IDENTIFIER.fullmatch(name) and not re.fullmatch(r"start|aux|nul|prn|con|(?:com|lpt)[1-9]", name, re.I),
             f"Invalid scene id: {name}")
@@ -58,7 +58,7 @@ def check_scene(entry, workspace=ROOT):
     compile_world(world, grid)
     contacts = world_objects.profiles()
     if "objects" in world:
-        world_objects.compile_objects(path.parent, world.pop("objects"), contacts, workspace)
+        world_objects.compile_objects(path.parent, world.pop("objects"), contacts, workspace, compact=compact)
     entry["world"] = world
     return contacts
 
@@ -240,11 +240,10 @@ def prepare(output, editor):
         (stage/wire.PHYSICS).write_bytes(wire.physics_bytes(physics))
         files.append(wire.PHYSICS)
         for entry in scenes:
-            objects = check_scene(entry)
+            objects = check_scene(entry, compact=True)
             name = entry["id"]
-            for filename, payload in wire.object_files(entry,objects).items():
+            for filename in wire.object_files(entry, objects, output=stage):
                 require(filename not in files,f"Duplicate runtime file {filename}")
-                (stage/filename).write_bytes(payload)
                 files.append(filename)
             if "terrain" not in entry:
                 continue

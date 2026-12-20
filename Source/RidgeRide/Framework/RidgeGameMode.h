@@ -62,6 +62,8 @@ private:
     bool bInspecting=false;
     int32 FirstPracticeBranch = INDEX_NONE;
     TArray<FRideCapsule> Branches;
+    // Reuse capacity across frames. AdvanceRiders rebuilds the contents every step.
+    TArray<FRideCapsule> Nearby;
     void SetPractice(RidePractice::ELayout Layout);
     void BuildScene(UWorld& World);
     void AddPracticeTree(const FVector& Base);
@@ -78,5 +80,5 @@ private:
     void ClearPracticeActors();
     void SpawnPracticePartners(int32 Count);
     void PlacePracticeRiders(const RidePractice::FLayout& Drill);
-    void AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bikes, TArray<FRideCapsule>& Nearby);
+    void AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bikes);
 };

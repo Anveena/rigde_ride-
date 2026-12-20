@@ -37,6 +37,8 @@ message Part {
   string role = 1;
   string material_id = 2;
   Geometry geometry = 3;
+  optional string part_id = 4; // Local to its definition, independent of array order.
+  optional fixed64 stable_id = 5;
 }
 
 message Definition {
@@ -49,6 +51,7 @@ message Instance {
   string definition_id = 2;
   repeated double position_cm = 3;
   optional double yaw_deg = 4;
+  optional fixed64 stable_id = 5;
 }
 
 message InstanceChunk {
@@ -72,6 +75,7 @@ message ObjectDirectory {
   repeated Block blocks = 5;
   optional uint32 total = 6;
   optional bytes inline_block = 7;
+  optional uint32 identity_version = 8; // Absent: reconstruct legacy names. 1: require explicit IDs.
 }
 
 // Bindings refer to definition IDs, never to simulation materials or individual instances.

@@ -57,6 +57,34 @@ G13 的 A/B 使用 0025。以后核对紧邻 StepG1002 的改动时，单独开�
 - 旧 CSV 每席四事件按原步精度核验。控制样本另加每席 40 次踏板变化，热态至少 30 次，消费 P95 不超过两步，反馈 P95 不超过六步。时间端点为回放步中点、提交后采样和首个含该步插值结果的 D3D12 Present 调用，不含设备、扫描输出和屏幕观测。G16 重验步内事件。
 - 独立异常轮用强制日志刷新和 20 秒受控超时，仅终止本次作业树，每 60 步保存安全位置，每次消费落盘。interrupted.json 提供两席共同安全步、输入、位置、构建和已有队列日志。按原输入从头回放，G17 补快照，G21 补分区请求。重诊断不计入正式时延。
 
+## 路肩重分配与回退复核
+
+PERF-04 复用开头的引擎 Python 与目录变量。先取得 code.lock，按[构建交付](../ridge-build-delivery/SKILL.md)完整组包。只用与当前源码、Binaries 和 UBT 响应文件一致的包做探针。G14 两次构建在本机用[临时工作集配置](../../../Saved/Reports/Tests/Performance/G14/Writable.xml)按可写文件单独编译 RidgeRide，避免合并 Protobuf 初始化段。使用前备份 Saved/UnrealBuildTool/BuildConfiguration.xml，保留已有设置，检查 UBT 确实重建了目标 Makefile 且列出逐文件编译。构建后恢复原配置。不要混用旧对象或修改编译警告级别。
+
+~~~powershell
+$pkg = Get-Content Saved/Packages/Win64/Unified/current.txt -First 1
+$g14 = "$PWD/Saved/Reports/Tests/Performance/G14"
+$out = "$g14/$id"
+$scratch = "$PWD/Saved/Temp/Tests/Shoulder$id"
+$test = "$v/perf_shoulder.py"
+& $py -I -B -X utf8 "$v/perf_alloc_probe.py" $pkg $scratch
+if ($LASTEXITCODE) { throw 'Check probe compiler and linker logs' }
+& $py -I -B -X utf8 $test run "$out/After" --package $pkg
+if ($LASTEXITCODE) { throw 'Check original game' }
+& $py -I -B -X utf8 $test run "$out/AfterProbe" --package $pkg --probe "$scratch/Probe"
+if ($LASTEXITCODE) { throw 'Check stack capture' }
+& $py -I -B -X utf8 $test run "$out/AfterWheels" --package $pkg --wheels
+if ($LASTEXITCODE) { throw 'Check wheel trace' }
+& $py -I -B -X utf8 $test check "$out/Review" --before "$g14/Before" --before-probe "$g14/StackBefore" --before-wheels "$g14/BeforeWheels" --after "$out/After" --after-probe "$out/AfterProbe" --after-wheels "$out/AfterWheels"
+if ($LASTEXITCODE) { throw 'Check first divergence and hot allocations' }
+~~~
+
+原版三组是必须检出重分配的负例。新采集原版时先在对应旧工作区持锁生成匹配探针，分别执行上面三个 run，再传给三个 before 选项。G14 原始结果可直接用 check 离线重算，三个 after 目录换为 G14 下的 After、StackAllocG1406、AfterWheels，另加 `--intermediate "$g14/StackAllocG1405"` 验证只修复显示查询的中间版。check 输出到新目录。
+
+核对 30、60、144、不限帧各前 480 步的状态、支撑查询、命中与事件。5 秒主样本保留 G10 条件，补充 4 秒样本在 600 行环形缓冲回卷前取齐 480 步轮胎间隙与接触。按第 121 至 480 步判定，正式整步、探针整步、附近障碍数组和每次镜头查询的 Malloc、Realloc 均须为零。summary.csv 分列首次分配步、容量及进程峰值。探针 Saved/stacks.txt 的 row 关联 Saved/buffers.csv 的帧、步与调用域。栈采样仅用于定位。controls.json 含首尾边界与逐值差异反例。
+
+原五档以上一版为 Base、本次为 Candidate 执行下文五档命令。按 summary.csv 检查每行 over，并检查 display.csv 的 84 组显示。另用固定负载入口保存共同样本。复核历史超限运行 `& $py -I -B -X utf8 "$v/perf_attribution.py" "$out/History"`。默认重算 G11 与 G13 六批，保留 G13 退出码 11。追加 `--raw "$out/Compare"` 可核对新四批与 G11，另设输出目录。按 handoff.csv 的 evidence_id 对应 pairs.csv，再按轮次查 launches.csv。稳定回退必须单独归因、修复并成对复验，其余逐项保留原失败位和复核条件。不同参考包分列。
+
 ## 后台 CPU 记录
 
 PERF-02 随每次启动记录后台 CPU。日常使用的应用可以照常运行。后台负载不决定是否开测，不触发补跑或剔除样本。功能错误、性能预算及同版波动仍按各自标准判定。

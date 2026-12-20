@@ -50,7 +50,7 @@ def generate(source,folder,key,grade=0.,variant="original",wall=False):
     def load(path):
         obj=read_json(path)
         if path.name=="Definitions.json" and key=="ProbePatch":
-            obj[key]=dict(visual="meadow",parts=[dict(shape="grass",role="volume",material="TallGrass")])
+            obj[key]=dict(visual="meadow",parts=[dict(id="Patch",shape="grass",role="volume",material="TallGrass")])
         if variant=="visual" and path.name=="Visuals.json":
             obj["meadow"]["mesh"]=obj["brush"]["mesh"]
         if variant=="shape" and path.name=="Shapes.json":

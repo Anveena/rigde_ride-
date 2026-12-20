@@ -157,7 +157,7 @@ void FRideTrace::Sample(FBikeSimulation& Sim)
         if (Scene.Bodies.IsValidIndex(Object.Body))
         {
             const auto& Body=Scene.Bodies[Object.Body];
-            LastImpact=Where()+FString::Printf(TEXT(" %s %s %s"),*Body.Id.ToString(),
+            LastImpact=Where()+FString::Printf(TEXT(" %s %s %s"),*Scene.Label(Body.Id),
                 *Scene.Materials[Body.Material].Name.ToString(),*Object.Part.ToString());
             Event(LastImpact);
         }
@@ -194,7 +194,7 @@ void FRideTrace::Save(const TCHAR* Reason) const
         if (Scene.Bodies.IsValidIndex(F.Body))
         {
             const auto& Body=Scene.Bodies[F.Body];
-            Csv+=FString::Printf(TEXT(",%s,%s,%s\n"),*Body.Id.ToString(),*F.Part.ToString(),
+            Csv+=FString::Printf(TEXT(",%s,%s,%s\n"),*Scene.Label(Body.Id),*F.Part.ToString(),
                 *Scene.Materials[Body.Material].Name.ToString());
         }
         else Csv+=TEXT(",,,\n");

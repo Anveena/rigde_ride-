@@ -109,49 +109,86 @@ namespace WorldMessages
         const bool External=Entry.External;
         const FString Prefix=Folder/Scene;
         Error=TEXT("objects.pb file/length/crc32/parse");
-        TArray<uint8> Data,Payload;
-        Wire::ObjectDirectory D;
-        if (!Bytes(Prefix+TEXT(".objects.pb"),MaxBytes,Data) ||
-            !Matches(Files.FindChecked(Scene+TEXT(".objects.pb")),Data) || !Parse(D,Data.GetData(),Data.Num())) return false;
-        Error=TEXT("objects.pb major/scene_id/units/total/blocks");
-        if (D.major()!=1 || !ValidId(D.scene_id()) || !Scene.Equals(UTF8_TO_TCHAR(D.scene_id().c_str()),ESearchCase::CaseSensitive) ||
-            D.units()!="cm_deg" || !D.has_total() || !D.total() || D.total()>MaxWorldInstances ||
-            D.definitions_size()>1024 || D.blocks_size()!=int32((D.total()+255)/256) ||
-            D.has_inline_block()==External || D.has_inline_block()!=(D.total()<=256)) return false;
+        // Leave headroom for the renderer, allocator slack and concurrent engine work.
+        const auto Memory=FPlatformMemory::GetStats();
+        const int64 Budget=int64(FMath::Min(Memory.AvailablePhysical,Memory.AvailableVirtual)/2);
         FAssembly Assembly(World);
+        Assembly.Remaining=Budget;
+        TArray<uint8> Data;
+        auto Metadata=[&](const TCHAR* Suffix)
+        {
+            const auto& Expected=Files.FindChecked(Scene+Suffix);
+            // Packed indices can expand from one byte to four. Allow a decoded
+            // array with growth slack plus a native copy and the original buffer.
+            constexpr int64 Expansion=1+3*sizeof(uint32);
+            if (Expected.Length<=0 || Expected.Length>MAX_int32 ||
+                Expected.Length>Assembly.Remaining/Expansion)
+            {
+                Error+=TEXT(" metadata length/budget");
+                return false;
+            }
+            Assembly.Remaining-=Expansion*Expected.Length;
+            return Bytes(Prefix+Suffix,int32(Expected.Length),Data) && Matches(Expected,Data);
+        };
+        Wire::ObjectDirectory D;
+        if (!Metadata(TEXT(".objects.pb")) || !Parse(D,Data.GetData(),Data.Num())) return false;
+        const bool Modern=D.has_identity_version();
+        Error=TEXT("objects.pb major/identity_version/scene_id/units/total/blocks");
+        if (D.major()!=1 || (Modern && D.identity_version()!=1) || !ValidId(D.scene_id()) ||
+            !Scene.Equals(UTF8_TO_TCHAR(D.scene_id().c_str()),ESearchCase::CaseSensitive) ||
+            D.units()!="cm_deg" || !D.has_total() || !D.total() || D.total()>MAX_int32 ||
+            D.blocks_size()!=int32((uint64(D.total())+255)/256) || !D.definitions_size() ||
+            D.has_inline_block()==External || D.has_inline_block()!=(D.total()<=256)) return false;
+        [[maybe_unused]] int32 Bindings=0;
         for (const auto& Definition : D.definitions())
         {
             Error=TEXT("objects.pb definitions.id");
-            if (!ValidId(Definition.id())) return false;
+            if (!ObjectId(Definition.id())) return false;
+            if (FName::GetNameEntryMemoryEstimatedAvailable()<int64(NAME_SIZE))
+            {
+                Error+=TEXT(" name pool budget");
+                return false;
+            }
             const FName Key(Definition.id().c_str());
             if (Key.IsNone() || Assembly.Definitions.Contains(Key)) return false;
             auto& Def=Assembly.Definitions.Add(Key);
+            Def.KeyText=Definition.id();
+            TSet<uint64> Local;
             for (const auto& P : Definition.parts())
             {
-                if (!Body(P,World.Contacts,Def.Parts.AddDefaulted_GetRef()))
+                auto& Part=Def.Parts.AddDefaulted_GetRef();
+                if (!Body(P,World.Contacts,Part))
                 {
                     Error=TEXT("objects.pb definitions.")+Key.ToString()+TEXT(".parts role/material_id/geometry.indices");
                     return false;
                 }
+                Error=TEXT("objects.pb definitions.")+Key.ToString()+TEXT(".part_id/stable_id");
+                if (P.has_part_id()!=Modern || P.has_stable_id()!=Modern) return false;
+                const auto Name=Modern ? P.part_id() : LegacyPart(P.role(),Part);
+                if (!ObjectId(Name)) return false;
+                Part.PartId=StableId(Name);
+                if (!Part.PartId || (Modern && P.stable_id()!=Part.PartId) || Local.Contains(Part.PartId)) return false;
+                Local.Add(Part.PartId);
+                auto& Names=World.Contacts.PartNames;
+                const FString Label(ANSI_TO_TCHAR(Name.c_str()));
+                if (!Names.FindOrAdd(Part.PartId,Label).Equals(Label,ESearchCase::IgnoreCase)) return false;
             }
         }
         if (Entry.Visuals)
         {
             Error=TEXT("visuals.pb file/length/crc32/parse/major/scene_id");
             Wire::VisualBindings Views;
-            if (!Bytes(Prefix+TEXT(".visuals.pb"),MaxBytes,Data) ||
-                !Matches(Files.FindChecked(Scene+TEXT(".visuals.pb")),Data) || !Parse(Views,Data.GetData(),Data.Num()) ||
-                Views.major()!=1 || Views.scene_id()!=D.scene_id() || !Views.bindings_size() ||
-                Views.bindings_size()>16384) return false;
+            if (!Metadata(TEXT(".visuals.pb")) || !Parse(Views,Data.GetData(),Data.Num()) ||
+                Views.major()!=1 || Views.scene_id()!=D.scene_id() || !Views.bindings_size()) return false;
+            Bindings=Views.bindings_size();
             for (const auto& Binding : Views.bindings())
             {
                 Error=TEXT("visuals.pb bindings.definition_id");
                 if (!ValidId(Binding.definition_id())) return false;
-                const FName Key(Binding.definition_id().c_str());
+                const FName Key(Binding.definition_id().c_str(),FNAME_Find);
                 auto* Def=Assembly.Definitions.Find(Key);
-                if (!Def) return false;
+                if (!Def || Def->KeyText!=Binding.definition_id()) return false;
                 auto& V=Def->Visuals.AddDefaulted_GetRef();
-                V.Id=Key;
                 Error=TEXT("visuals.pb bindings.")+Key.ToString()+TEXT(".panel/color");
                 if (Binding.has_panel())
                 {
@@ -173,25 +210,35 @@ namespace WorldMessages
                 }
             }
         }
-        TConstArrayView<uint8> Stream;
+        TUniquePtr<FArchive> Reader;
+        uint64 Size=D.inline_block().size();
         if (External)
         {
-            Error=TEXT("instances.pb block 0 file");
-            // Only the chunk stream scales. Keep the original directory/definition and block limits.
-            const bool Large=D.total()>MaxInstances;
-            if (!Bytes(Prefix+TEXT(".instances.pb"),Large ? 192*1024*1024 : MaxBytes,Payload)) return false;
-            if (Large)
-            {
-                // Reject implausible totals before reserving native storage. Three doubles alone cost 24 bytes.
-                if (uint64(Payload.Num())<uint64(D.total())*24) return false;
-                Assembly.InstanceLimit=int32(D.total());
-                Assembly.Remaining=FMath::Max<int64>(Assembly.Remaining,int64(D.total())*1536);
-            }
-            Stream=Payload;
+            Error=TEXT("instances.pb block 0 file/total");
+            Reader.Reset(IFileManager::Get().CreateFileReader(*(Prefix+TEXT(".instances.pb"))));
+            if (!Reader || Reader->TotalSize()<=0) return false;
+            Size=uint64(Reader->TotalSize());
         }
-        else Stream=TConstArrayView<uint8>(reinterpret_cast<const uint8*>(D.inline_block().data()),int32(D.inline_block().size()));
-        Assembly.Reserve(int32(D.total()));
+        Error=TEXT("instances.pb block 0 file/total");
+        if (Size<uint64(D.total())*24) return false;
         uint64 Offset=0;
+        for (int32 I=0;I<D.blocks_size();++I)
+        {
+            const auto& B=D.blocks(I);
+            Error=FString::Printf(TEXT("instances.pb block %d offset/length/count/crc32"),I);
+            if (!B.has_offset() || Offset!=B.offset() || !B.length() || B.length()>MaxBlock ||
+                B.count()!=FMath::Min(256u,D.total()-uint32(I)*256) || !B.has_crc32() ||
+                B.length()>Size-Offset) return false;
+            Offset+=B.length();
+        }
+        if (Offset!=Size) return false;
+        Error=TEXT("objects.pb assembly budget/total");
+        if (!Assembly.Reserve(int32(D.total()))) return false;
+        uint32 StreamCrc=0;
+#if WITH_DEV_AUTOMATION_TESTS
+        const int32 NamesBefore=FName::GetNumAnsiNames()+FName::GetNumWideNames();
+        const int64 BytesBefore=FName::GetNameTableMemorySize();
+#endif
         for (int32 I=0;I<D.blocks_size();++I)
         {
 #if WITH_DEV_AUTOMATION_TESTS
@@ -199,10 +246,16 @@ namespace WorldMessages
 #endif
             const auto& B=D.blocks(I);
             Error=FString::Printf(TEXT("instances.pb block %d offset/length/count/crc32"),I);
-            if (!B.has_offset() || Offset!=B.offset() || !B.length() || B.length()>MaxBlock ||
-                B.count()!=FMath::Min(256u,D.total()-uint32(I)*256) || !B.has_crc32() ||
-                Offset+B.length()>uint64(Stream.Num())) return false;
-            const uint8* Start=Stream.GetData()+Offset;
+            const uint8* Start=reinterpret_cast<const uint8*>(D.inline_block().data());
+            if (Reader)
+            {
+                RIDGE_PHASE(Read);
+                Data.SetNumUninitialized(int32(B.length()),EAllowShrinking::No);
+                Reader->Serialize(Data.GetData(),B.length());
+                if (Reader->IsError()) return false;
+                Start=Data.GetData();
+                StreamCrc=FCrc::MemCrc32(Start,B.length(),StreamCrc);
+            }
             Wire::InstanceChunk Chunk;
             if (FCrc::MemCrc32(Start,B.length())!=B.crc32() || !Parse(Chunk,Start,int32(B.length()))) return false;
             Error=FString::Printf(TEXT("instances.pb block %d major/ordinal/items"),I);
@@ -211,26 +264,39 @@ namespace WorldMessages
             for (const auto& Item : Chunk.items())
             {
                 FVector P;
-                if (!ValidId(Item.id()) || !ValidId(Item.definition_id()) || !Item.has_yaw_deg() ||
-                    !Triple(Item.position_cm(),P) ||
-                    !Assembly.Place(FName(Item.id().c_str()),FName(Item.definition_id().c_str()),P,Item.yaw_deg()))
+                if (Item.has_stable_id()!=Modern || (Modern && !Item.stable_id()) ||
+                    !ObjectId(Item.definition_id()) || !Item.has_yaw_deg() || !Triple(Item.position_cm(),P) ||
+                    !Assembly.Place(Item.id(),FName(Item.definition_id().c_str(),FNAME_Find),P,Item.yaw_deg(),
+                                    &Item.definition_id(),Item.stable_id()))
                 {
-                    Error+=TEXT(".id/definition_id/position_cm/yaw_deg");
+                    Error+=TEXT(".id/stable_id/definition_id/position_cm/yaw_deg ");
+                    Error+=Assembly.Failure;
                     return false;
                 }
             }
-            Offset+=B.length();
 #if WITH_DEV_AUTOMATION_TESTS
             RideBaseline::RecordBlock(I,Chunk.items_size(),FPlatformTime::Cycles64()-BeginBlock);
 #endif
         }
-        // Preserve the first bad block in diagnostics even when the outer file checksum also fails.
-        if (External && !Matches(Files.FindChecked(Scene+TEXT(".instances.pb")),Payload))
+        if (External)
         {
             Error=TEXT("instances.pb length/crc32");
-            return false;
+            const auto& Expected=Files.FindChecked(Scene+TEXT(".instances.pb"));
+            if (Size!=uint64(Expected.Length) || StreamCrc!=Expected.Crc) return false;
         }
-        if (Offset!=uint64(Stream.Num()) || Assembly.Seen.Num()!=int32(D.total())) return false;
+        const auto& Contacts=World.Contacts;
+        if (Contacts.Instances.Num()!=int32(D.total())) return false;
+#if WITH_DEV_AUTOMATION_TESTS
+        const int32 Names=FName::GetNumAnsiNames()+FName::GetNumWideNames()-NamesBefore;
+        const int64 NameBytes=FName::GetNameTableMemorySize()-BytesBefore;
+        int64 MapBytes=Contacts.Instances.GetAllocatedSize()+Contacts.Labels.GetAllocatedSize()+Contacts.PartNames.GetAllocatedSize();
+        for (const auto& Pair : Contacts.PartNames) MapBytes+=Pair.Value.GetAllocatedSize();
+        UE_LOG(LogTemp,Display,TEXT("WorldCapacity instances=%d definitions=%d bindings=%d bodies=%d names=%d nameBytes=%lld mapBytes=%lld peakBytes=%llu firstId=%llu lastId=%llu faces=%lld minX=%.9f maxX=%.9f budget=%lld remaining=%lld"),
+            Contacts.Instances.Num(),D.definitions_size(),Bindings,Contacts.Bodies.Num(),Names,NameBytes,MapBytes,
+            uint64(FPlatformMemory::GetStats().PeakUsedPhysical),Assembly.First,Assembly.Last,Assembly.Faces,
+            Assembly.Bounds.IsValid ? Assembly.Bounds.Min.X : 0.,Assembly.Bounds.IsValid ? Assembly.Bounds.Max.X : 0.,
+            Budget,Assembly.Remaining);
+#endif
         Error.Reset();
         return true;
     }

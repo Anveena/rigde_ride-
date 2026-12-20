@@ -74,7 +74,7 @@ namespace
                         First=I;
                         if (Record) Trace.Save(TEXT("first"));
                         const auto& B=Scene.Bodies[Hit.Body];
-                        Id=B.Id.ToString();
+                        Id=Scene.Label(B.Id);
                         Part=Hit.Part.ToString();
                         Material=Scene.Materials[B.Material].Name.ToString();
                         Loss=RideUnits::ToKmh(Prev.Speed-S.Speed);

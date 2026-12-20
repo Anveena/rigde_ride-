@@ -6,6 +6,7 @@ struct FRideCapsule;
 
 namespace MountainMap
 {
+    using FCameraCapsules = TArray<FRideCapsule,TInlineAllocator<8>>;
     struct FFieldWriter;
     using RideSurface::ESurface;
     using RideSurface::EObject;
@@ -31,7 +32,8 @@ namespace MountainMap
         int32 Tile(int32 X,int32 Y) const { return Active() ? Lookup[Y*1008+X] : INDEX_NONE; }
         bool Sample(double X,double Y,RideSurface::FSurface& Surface) const;
         ESurface Material(FVector P) const;
-        void Solids(FVector P,TArray<FRideCapsule>& Out) const;
+        template<typename Allocator>
+        void Solids(FVector P,TArray<FRideCapsule,Allocator>& Out) const;
         ESurface Paint(FVector P) const;
 #if WITH_EDITOR
         void Bake(FFieldWriter& Owner,const FString& Relief,const FString& PisteMat,TConstArrayView<FVector2D> Line) const;

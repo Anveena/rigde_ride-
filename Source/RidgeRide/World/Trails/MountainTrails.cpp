@@ -137,7 +137,8 @@ namespace MountainMap
         return Painted==ESurface::Natural ? World.Background(P.Z) : Painted;
     }
 
-    void FTrails::Solids(FVector P,TArray<FRideCapsule>& Out) const
+    template<typename Allocator>
+    void FTrails::Solids(FVector P,TArray<FRideCapsule,Allocator>& Out) const
     {
         const auto* List=NearbyFeatures(P);
         if (!List) return;
@@ -158,4 +159,7 @@ namespace MountainMap
                 Post(FMath::Lerp(O.A,O.B,double(J)/(Profile.Posts-1)),Profile.Radius);
         }
     }
+
+    template void FTrails::Solids(FVector,TArray<FRideCapsule>&) const;
+    template void FTrails::Solids(FVector,FCameraCapsules&) const;
 }

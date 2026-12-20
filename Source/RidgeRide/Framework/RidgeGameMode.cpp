@@ -222,14 +222,13 @@ void ARidgeGameMode::Tick(float DeltaSeconds)
     {
         Bikes.Add(&Rider->GetSimulation());
     }
-    TArray<FRideCapsule> LocalTrees;
 #if WITH_DEV_AUTOMATION_TESTS
     const uint64 FirstStep = Clock.StepIndex();
     const uint64 StartCycles = bMeasureRideSteps ? FPlatformTime::Cycles64() : 0;
 #endif
     while (Clock.StepIndex() < EndStep)
     {
-        AdvanceRiders(Clock.AdvanceStep(), Bikes, LocalTrees);
+        AdvanceRiders(Clock.AdvanceStep(), Bikes);
     }
 #if WITH_DEV_AUTOMATION_TESTS
     if (bMeasureRideSteps && Clock.StepIndex() > FirstStep)
@@ -241,7 +240,7 @@ void ARidgeGameMode::Tick(float DeltaSeconds)
 }
 
 // Advance all seats before resolving interactions. Diagnostics capture the resolved step.
-void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bikes, TArray<FRideCapsule>& Nearby)
+void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bikes)
 {
 #if WITH_DEV_AUTOMATION_TESTS
     RideBaseline::BeginStep();

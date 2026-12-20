@@ -1,6 +1,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ObjectDisplay.generated.h"
+
+UCLASS(Transient)
+class ARidgeObjectBatch : public AActor
+{
+    GENERATED_BODY()
+public:
+    // Same order as the component's instances, one element for a panel.
+    TArray<uint64> InstanceIds;
+};
 
 class UMaterialInterface;
 

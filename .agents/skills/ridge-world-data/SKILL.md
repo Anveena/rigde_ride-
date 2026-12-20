@@ -55,3 +55,38 @@ Copy-Item Config/RidgeScenes.json "$work/Config/"
 
 
 结束后保留报告。对本次自行创建且不再使用的副本，可以用 `./Scripts/Build/Keep-RecentBuilds.ps1 -CompletedExperiment <版本>` 核对基包、清单、启动器及文件哈希，确认只列出目标后持锁加 -Apply。不得清理其他会话正在使用的实验。
+
+## 身份、名称池与容量
+
+DATA-03 用两个经过清单核验的完整包，$ref 为旧格式 AllocG1406，$pkg 为候选，$py 为同一套引擎 Python。工具生成与 DATA-01 一致。先验证[物件源](../ridge-contact-qa/SKILL.md#按问题选测试)，构建后执行下列命令。以新批次运行，失败保留目录并检查首条差异。不要复用旧版游戏的用户目录。
+
+~~~powershell
+$v = 'Scripts/Validation'
+$out = "$PWD/Saved/Reports/Tests/WorldData/G15/$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory $out -ErrorAction Stop
+function Invoke-WorldCheck([string]$Tool,[string[]]$Arguments) {
+    & $py -I -B -X utf8 -u "$v/$Tool.py" @Arguments
+    if ($LASTEXITCODE) { throw "$Tool failed with $LASTEXITCODE" }
+}
+Invoke-WorldCheck test_world_identity @("$out/Identity",$pkg)
+Invoke-WorldCheck test_world_spatial @($pkg,"$out/Spatial")
+Invoke-WorldCheck test_world_capacity @($ref,"$out/Old","--legacy")
+Invoke-WorldCheck test_world_capacity @($pkg,"$out/New")
+Invoke-WorldCheck report_world_capacity @("$out/Old","$out/New","$out/Comparison","--verify-codec",$pkg)
+Invoke-WorldCheck test_world_authoring @($pkg,"$out/Authored")
+~~~
+
+- [身份](../../../Scripts/Validation/test_world_identity.py)可只传报告目录做制作源快查。传包时核对 contacts.csv 和每例 ContactKey，两个同型桥墩按几何中心识别。检查顺序、换外观、插入及跨块移动，旧格式派生映射见 legacy 与 migrated。冲突、重复或无法消歧都应拒绝。
+- [空间](../../../Scripts/Validation/test_world_spatial.py)检查单体覆盖、粗格引用、朝上面和细格的原边界。按 game.log 的 Spatial 行复核引用、查询次数、候选数、父格回退及桥路接缝。必需预算不足时应拒绝，原始索引保持不变。
+- [容量](../../../Scripts/Validation/test_world_capacity.py)的 fixture 可按 mode、value 和包内 mesh 重建。G18、G21 用 numeric 和 letters 各一百万件，G19 用 LIMITS 的三档、长桥与跨块样本。--only 后接 mode 只做定位。results.csv 的 names 和 nameBytes 是定义建成后到完成实例装配的 FName 增量，两类百万件都须为零。mapBytes 包括实例索引、文本和部件名表，peakBytes 为装配结束时进程历史工作集峰值，runPeak 为结束采样值。检查退出请求、错误字段、无 RidgeReady 和基包哈希。
+- [重算](../../../Scripts/Validation/report_world_capacity.py)核对两批共同输入摘要和成功样本的原生审计，--verify-codec 另做 Python 读回。资源超支样本线格式合法，运行时必须拒绝。[合并压力](../../../Scripts/Validation/test_world_authoring.py)从临时 JSON 走正式编译、磁盘分块和装配。按[世界契约](../../../Docs/Engineering/Architecture/世界物件和接触.md#物件标识与容量)解释保留边界。
+- [五档](../ridge-performance/SKILL.md#选用例)用 --legacy 为两版生成同字节旧格式，先做原 105 组严格对照。候选另去掉 --legacy 跑新格式，单独汇总，再对照同负载的原生摘要、逐步状态和查询。不得拿两种编码比较字节相等。后台 CPU、波动与相对回退按性能技能分列。
+
+[跨格式复算](../../../Scripts/Validation/report_capacity_scale.py)需要旧包五档报告 $base、候选旧格式报告 $legacy 和候选新格式报告 $modern。每份都先用 report_world_scale.py 汇总，旧格式两份另跑原脚本的双目录严格比较。保留固定种子和每组一次的 105 组矩阵。正式计时前单独执行第一条，检查去掉身份字段并重算块与总 CRC 后六十份载荷能否恢复旧字节。两种格式都跑完再执行第二条。
+
+~~~powershell
+Invoke-WorldCheck report_capacity_scale @($base,"$out/Projection","--prepare",$pkg)
+Invoke-WorldCheck report_capacity_scale @($base,"$out/Projection","--compare",$legacy,$modern)
+~~~
+
+检查 projection.csv、equal.csv 和 observations.csv。每组状态、原生摘要、查询、显示及各自绝对预算分别判定。四种历史表示另按[编码与分块](../ridge-performance/SKILL.md#选用例)跑 test_world_trial.py --compact，核对显式空表、无流和非空样本。

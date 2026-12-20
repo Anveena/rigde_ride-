@@ -45,7 +45,7 @@ void ARidgeHUD::DrawDiagnostics(const ARidgeBike& Bike,const ARidgeGameMode& Mod
             if (Scene.Bodies.IsValidIndex(Hit.Body))
             {
                 const auto& Body=Scene.Bodies[Hit.Body];
-                Lines.Add(FString::Printf(TEXT("#%llu   %s   %s   %s"),Hit.Step,*Body.Id.ToString(),
+                Lines.Add(FString::Printf(TEXT("#%llu   %s   %s   %s"),Hit.Step,*Scene.Label(Body.Id),
                     *Scene.Materials[Body.Material].Name.ToString(),*Hit.Part.ToString()));
                 Lines.Add(FString::Printf(TEXT("Hit m   %.2f   %.2f   %.2f    N %.2f %.2f %.2f"),
                     Hit.Point.X*.01,Hit.Point.Y*.01,Hit.Point.Z*.01,Hit.Normal.X,Hit.Normal.Y,Hit.Normal.Z));

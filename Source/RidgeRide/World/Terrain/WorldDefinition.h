@@ -7,13 +7,13 @@ class FJsonObject;
 
 struct FWorldVisual
 {
-    FName Id;
+    uint64 Id=0;
     FString Mesh;
     FVector Origin=FVector::ZeroVector, Size=FVector::ZeroVector, Color=FVector::ZeroVector;
     double Yaw=0.;
     FContactMesh Panel;
 #if WITH_DEV_AUTOMATION_TESTS && UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
-    bool Read(const FJsonObject& Data);
+    bool Read(const FJsonObject& Data,FContactScene& Scene);
 #endif
 };
 

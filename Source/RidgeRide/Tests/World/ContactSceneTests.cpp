@@ -103,6 +103,8 @@ bool FObjectDisplayTest::RunTest(const FString&)
     for (auto& Actor : Mode->ObjectActors)
     {
         if (!Actor.IsValid()) continue;
+        const auto* Mapping=Cast<ARidgeObjectBatch>(Actor.Get());
+        if (!TestNotNull(TEXT("Numeric instance mapping"),Mapping)) return false;
         auto* Component=Actor->FindComponentByClass<UStaticMeshComponent>();
         if (!Component || !Component->GetStaticMesh()) continue;
         const UStaticMesh* Mesh=Component->GetStaticMesh();
@@ -111,7 +113,7 @@ bool FObjectDisplayTest::RunTest(const FString&)
         const auto* Items=Expected.Find(Mesh->GetPathName());
         if (!TestNotNull(TEXT("Instanced mesh"),Batch) || !TestNotNull(TEXT("Binding"),Items) ||
             !TestEqual(TEXT("Complete batch"),Batch->GetInstanceCount(),Items->Num()) ||
-            !TestEqual(TEXT("Stable ID count"),Actor->Tags.Num(),Items->Num())) return false;
+            !TestEqual(TEXT("Stable ID count"),Mapping->InstanceIds.Num(),Items->Num())) return false;
         TestFalse(TEXT("No actor tick"),Actor->IsActorTickEnabled());
         TestFalse(TEXT("No component tick"),Batch->IsComponentTickEnabled());
         for (int32 I=0;I<Items->Num();++I)
@@ -119,7 +121,7 @@ bool FObjectDisplayTest::RunTest(const FString&)
             const auto& V=*(*Items)[I];
             FTransform T;
             TestTrue(TEXT("Live instance"),Batch->GetInstanceTransform(I,T,true));
-            TestEqual(TEXT("Instance ID"),Actor->Tags[I],V.Id);
+            TestEqual(TEXT("Instance ID"),Mapping->InstanceIds[I],V.Id);
             const auto Bounds=Mesh->GetBounds();
             const FVector Pivot=Bounds.Origin-FVector(0.,0.,Bounds.BoxExtent.Z);
             TestTrue(TEXT("Anchor"),T.TransformPosition(Pivot).Equals(V.Origin,.05));

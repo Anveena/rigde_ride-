@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS && UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
 #include "World/Terrain/WorldDefinition.h"
+#include "World/Protocol/ObjectAssembly.h"
 #include "Dom/JsonObject.h"
 #include "Debug/RideBaseline.h"
 
@@ -51,7 +52,7 @@ bool FContactScene::ReadBodies(const FJsonObject& Data)
             V.Material=Materials.IndexOfByPredicate([&](const FContactMaterial& M){ return M.Name==MaterialId; });
             if (V.Material==INDEX_NONE) return false;
         }
-        V.Id=FName(*Name);
+        V.Id=ObjectAssembly::Remember(*this,TCHAR_TO_UTF8(*Name),false);
         if (Role==TEXT("support")) V.Role=EContactRole::Support;
         else if (Role==TEXT("solid")) V.Role=EContactRole::Solid;
         else if (Role==TEXT("volume") && V.Points.Num()==8) V.Role=EContactRole::Volume;
@@ -61,7 +62,7 @@ bool FContactScene::ReadBodies(const FJsonObject& Data)
     return true;
 }
 
-bool FWorldVisual::Read(const FJsonObject& Data)
+bool FWorldVisual::Read(const FJsonObject& Data,FContactScene& Scene)
 {
     auto Triple=[&](const TCHAR* Key,FVector& V)
     {
@@ -72,7 +73,7 @@ bool FWorldVisual::Read(const FJsonObject& Data)
     };
     FString Name;
     if (!Data.TryGetStringField(TEXT("id"),Name) || Name.IsEmpty() || Name.Len()>=NAME_SIZE) return false;
-    Id=FName(*Name);
+    Id=ObjectAssembly::Remember(Scene,TCHAR_TO_UTF8(*Name),false);
     if (!Data.HasField(TEXT("mesh"))) return Triple(TEXT("color"),Color) && Panel.Read(Data);
     return Data.TryGetStringField(TEXT("mesh"),Mesh) && !Mesh.IsEmpty() &&
         Triple(TEXT("origin"),Origin) && Triple(TEXT("size"),Size) && Size.GetMin()>0. &&

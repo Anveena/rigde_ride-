@@ -59,7 +59,8 @@ namespace MountainMap
         return P;
     }
 
-    void Nearby(FVector P,TArray<FRideCapsule>& Out)
+    template<typename Allocator>
+    static void GatherNearby(FVector P,TArray<FRideCapsule,Allocator>& Out)
     {
         if (Trails().Active()) Trails().Solids(P,Out);
         const FIntPoint Center=Cell(P);
@@ -81,11 +82,17 @@ namespace MountainMap
         }
     }
 
+    void Nearby(FVector P,TArray<FRideCapsule>& Out)
+    {
+        GatherNearby(P,Out);
+    }
+
     double ClearCamera(const FVector& Focus,const FVector& Arm)
     {
-        TArray<FRideCapsule> Near;
-        Nearby(Focus,Near);
-        if (Arm.SizeSquared2D() > FMath::Square(600.)) Nearby(Focus + Arm * .65, Near);
+        // Keep the common query local to this view. Dense cells can still grow.
+        FCameraCapsules Near;
+        GatherNearby(Focus,Near);
+        if (Arm.SizeSquared2D() > FMath::Square(600.)) GatherNearby(Focus + Arm * .65, Near);
         double Limit=1.;
         for (const auto& Trunk : Near)
         {

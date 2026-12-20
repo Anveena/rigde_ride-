@@ -18,7 +18,7 @@ namespace
     }
 }
 
-void FContactScene::IndexSupport(FCell& Target,FIntPoint Key,int32 Index)
+void FContactScene::IndexSupport(FCell& Target,FIntPoint Key,int32 Index,int64& Bytes)
 {
     Target.Supports.Add(Index);
     if (Target.Supports.Num()<=SplitAbove) return;
@@ -33,13 +33,15 @@ void FContactScene::IndexSupport(FCell& Target,FIntPoint Key,int32 Index)
             Target.Tiles[X*TilesPerSide+Y].Add(I);
     };
     // Keep the complete parent list even when detailed indexing is too expensive.
-    const int32 Cost=(Target.Tiles.IsEmpty()?Target.Supports.Num():1)*TilesPerSide*TilesPerSide;
-    if (Cost>TileBudget)
+    const int64 Cost=(Target.Tiles.IsEmpty()?int64(Target.Supports.Num()):1)*TilesPerSide*TilesPerSide;
+    const int64 Charge=Cost*LinkBytes+(Target.Tiles.IsEmpty()?TilesPerSide*TilesPerSide*sizeof(TArray<int32>):0);
+    if (Cost>TileBudget || Charge>Bytes)
     {
         Target.Tiles.Empty();
         return;
     }
-    TileBudget-=Cost;
+    TileBudget-=int32(Cost);
+    Bytes-=Charge;
     if (Target.Tiles.IsEmpty())
     {
         Target.Tiles.SetNum(TilesPerSide*TilesPerSide);
@@ -48,32 +50,48 @@ void FContactScene::IndexSupport(FCell& Target,FIntPoint Key,int32 Index)
     else Insert(Index);
 }
 
-bool FContactScene::AddBody(FContactBody&& V)
+bool FContactScene::AddBody(FContactBody&& V,int64* Remaining)
 {
     RIDGE_PHASE(Index);
+    IndexError=TEXT("CellBudget: invalid bounds or index capacity");
+    if (!V.Bounds.IsValid || V.Bounds.Min.ContainsNaN() || V.Bounds.Max.ContainsNaN() ||
+        V.Bounds.Min.GetAbsMax()>MAX_int32 || V.Bounds.Max.GetAbsMax()>MAX_int32 ||
+        Bodies.Num()==MAX_int32) return false;
     const FIntPoint Min=Cell(V.Bounds.Min), Max=Cell(V.Bounds.Max);
-    const int64 Links=int64(Max.X-Min.X+1)*(Max.Y-Min.Y+1);
-    if (Links>65536 || Links>CellBudget) return false;
-    CellBudget-=int32(Links);
+    if (Max.X<Min.X || Max.Y<Min.Y) return false;
+    const int64 Links=(int64(Max.X)-Min.X+1)*(int64(Max.Y)-Min.Y+1);
+    const int32 Previous=Cells.Num();
+    if (!Remaining)
+    {
+        if (PrivateIndexBytes<0) PrivateIndexBytes=int64(FPlatformMemory::GetStats().AvailablePhysical/2);
+        Remaining=&PrivateIndexBytes;
+    }
+    int64 Bytes=*Remaining;
+    // Reserve for the worst case before publishing anything. Release overlap after insertion.
+    if (Links>MAX_int32-Previous || Links*(LinkBytes+CellBytes)>Bytes) return false;
+    Bytes-=Links*(LinkBytes+CellBytes);
     if (V.Role==EContactRole::Support)
     {
         V.UpwardFaces.Reset();
         const int32 TriangleCount=V.Indices.Num()/3;
+        const int32 Available=int32(FMath::Min<int64>(FaceBudget==INDEX_NONE ? TriangleCount : FaceBudget,Bytes/FaceBytes));
+        IndexError=TEXT("FaceBudget: upward face capacity");
         for (int32 J=0;J<V.Indices.Num();J+=3)
         {
             const FVector A=V.Points[V.Indices[J]];
             const FVector B=V.Points[V.Indices[J+1]], C=V.Points[V.Indices[J+2]];
             const FVector U=B-A, Edge=C-A, N=U^Edge;
             if (N.Z<=1.e-8) continue;
-            if (FaceBudget<=0) return false;
+            if (V.UpwardFaces.Num()>=Available) return false;
             // Bound speculation on mixed meshes. Back faces alone need no storage.
             if (V.UpwardFaces.IsEmpty() && TriangleCount<=16)
-                V.UpwardFaces.Reserve(FMath::Min(TriangleCount-J/3,FaceBudget));
-            --FaceBudget;
+                V.UpwardFaces.Reserve(FMath::Min(TriangleCount-J/3,Available));
             const FVector2D Lo(A.ComponentMin(B).ComponentMin(C)), Hi(A.ComponentMax(B).ComponentMax(C));
             const FVector2D Margin=(Hi-Lo)*3.e-7+FVector2D(1.e-6,1.e-6);
             V.UpwardFaces.Add(FSupportFace{A,U,Edge,N,Lo-Margin,Hi+Margin});
         }
+        if (FaceBudget!=INDEX_NONE) FaceBudget-=V.UpwardFaces.Num();
+        Bytes-=V.UpwardFaces.Num()*FaceBytes;
     }
     const int32 Index=Bodies.Add(MoveTemp(V));
     for (int32 X=Min.X;X<=Max.X;++X)
@@ -83,7 +101,7 @@ bool FContactScene::AddBody(FContactBody&& V)
         auto& Target=Cells.FindOrAdd(Key);
         switch (Bodies[Index].Role)
         {
-        case EContactRole::Support: IndexSupport(Target,Key,Index); break;
+        case EContactRole::Support: IndexSupport(Target,Key,Index,Bytes); break;
         case EContactRole::Solid: Target.Solids.Add(Index); break;
         case EContactRole::Volume:
             Target.Volumes.Add(Index);
@@ -91,6 +109,8 @@ bool FContactScene::AddBody(FContactBody&& V)
             break;
         }
     }
+    *Remaining=Bytes+(Links-(Cells.Num()-Previous))*CellBytes;
+    IndexError=TEXT("");
     return true;
 }
 

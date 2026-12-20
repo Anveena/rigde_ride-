@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from time import perf_counter
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/"Scripts/Protocol"), str(ROOT/"Scripts/Build")]
@@ -159,39 +160,42 @@ def update(engine, package, workspace, scene, version):
     old = catalog["scenes"][idx]
     require(old["level"] == entry["level"] and "field" not in old, "Level change requires Cook")
     checked = perf_counter()
-    objects = verify_maps.check_scene(entry, workspace)
+    objects = verify_maps.check_scene(entry, workspace, compact=True)
     check_assets(contract, objects["visuals"])
     name = entry["id"]
     files = catalog["files"]
-    changed = wire.object_files(entry,objects,workspace)
-    removed = set()
-    for stream,suffix in wire.STREAMS.items():
-        if stream in old:
-            filename = old[stream]
-            require(filename == f"{scene}.{suffix}", "unexpected old object stream")
-            files.remove(filename)
-            removed.add(f"{MAPS}/{filename}")
-    for filename in changed:
-        require(filename not in files, "duplicate stream")
-        files.append(filename)
-    catalog["scenes"][idx] = entry
-    compiled = perf_counter()
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    skip = removed | {f"{MAPS}/{wire.CATALOG}", "BuildInfo.json", scene+".cmd", "测试说明.md"}
-    def exclude(folder, names):
-        return [n for n in names if n in ("Profile","Saved") or
-                (Path(folder)/n).relative_to(package).as_posix() in skip]
+    with TemporaryDirectory(dir=workspace) as stage:
+        changed = wire.object_files(entry, objects, workspace, output=Path(stage))
+        removed = set()
+        for stream,suffix in wire.STREAMS.items():
+            if stream in old:
+                filename = old[stream]
+                require(filename == f"{scene}.{suffix}", "unexpected old object stream")
+                files.remove(filename)
+                removed.add(f"{MAPS}/{filename}")
+        for filename in changed:
+            require(filename not in files, "duplicate stream")
+            files.append(filename)
+        catalog["scenes"][idx] = entry
+        compiled = perf_counter()
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        skip = removed | {f"{MAPS}/{wire.CATALOG}", "BuildInfo.json", scene+".cmd", "测试说明.md"}
+        def exclude(folder, names):
+            return [n for n in names if n in ("Profile","Saved") or
+                    (Path(folder)/n).relative_to(package).as_posix() in skip]
 
-    # Reserve a new version exclusively. BuildInfo.json is the completion marker.
-    # Leave incomplete copies without that marker for diagnosis if a copy fails.
-    shutil.copytree(package, dest, ignore=exclude)
-    for rel in removed:
-        del info["Files"][rel]
-    changed[wire.CATALOG] = wire.catalog_bytes(dest/MAPS,catalog,overrides=changed)
-    for filename, data in changed.items():
-        rel = f"{MAPS}/{filename}"
-        (dest/rel).write_bytes(data)
-        info["Files"][rel] = digest(dest/rel).hex().upper()
+        # Reserve a new version exclusively. BuildInfo.json is the completion marker.
+        # Leave incomplete copies without that marker for diagnosis if a copy fails.
+        shutil.copytree(package, dest, ignore=exclude)
+        for rel in removed:
+            del info["Files"][rel]
+        for filename, path in changed.items():
+            shutil.copyfile(path, dest/MAPS/filename)
+        (dest/MAPS/wire.CATALOG).write_bytes(wire.catalog_bytes(dest/MAPS, catalog))
+        wire.read_catalog(dest/MAPS, verify=True)
+        for filename in (*changed, wire.CATALOG):
+            rel = f"{MAPS}/{filename}"
+            info["Files"][rel] = digest(dest/rel).hex().upper()
     info.update(Version=version, BaseVersion=contract.base_version)
     for rel, value in info["Files"].items():
         require(digest(dest/rel).hex().upper()==value.upper(), f"copy mismatch: {rel}")
@@ -201,7 +205,7 @@ def update(engine, package, workspace, scene, version):
     write_json(pending, info, True)
     pending.rename(dest/"BuildInfo.json")
     end = perf_counter()
-    print(f"DataOnly scene={name} bodies={len(objects['bodies'])} visuals={len(objects['visuals'])} "
+    print(f"DataOnly scene={name} template_bodies={len(objects['bodies'])} template_visuals={len(objects['visuals'])} "
           f"check_ms={(checked-start)*1000:.3f} compile_ms={(compiled-checked)*1000:.3f} "
           f"publish_ms={(end-compiled)*1000:.3f} exe={info['Files'][BINARY]}")
     print("Ready:", dest)

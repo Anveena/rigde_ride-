@@ -32,7 +32,7 @@ namespace ObjectTrial
 
     struct FAssemblyTrial : FAssembly
     {
-        using FAssembly::FAssembly;
+        explicit FAssemblyTrial(FRideWorld& InWorld) : FAssembly(InWorld) { Remaining=MaxBytes*4; }
 
         bool Json(const FJsonObject& Root)
         {
@@ -59,10 +59,14 @@ namespace ObjectTrial
                 for (const auto& View : *Views)
                 {
                     const TSharedPtr<FJsonObject>* V=nullptr;
-                    if (!View->TryGetObject(V) || !Def.Visuals.AddDefaulted_GetRef().Read(**V)) return false;
+                    if (!View->TryGetObject(V) || !Def.Visuals.AddDefaulted_GetRef().Read(**V,World.Contacts)) return false;
                 }
             }
-            Reserve(Count);
+            World.Contacts.Instances.Reset();
+            World.Contacts.Labels.Reset();
+            // Trial C/D also encode the empty control explicitly. Production omits its directory.
+            if (Count==0) return Definitions.IsEmpty();
+            if (!Reserve(Count)) return false;
             for (const auto& Row : *Items)
             {
                 const TSharedPtr<FJsonObject>* Obj=nullptr;
@@ -74,7 +78,7 @@ namespace ObjectTrial
                     !(*Obj)->TryGetStringField(TEXT("object"),Key) || Id.Len()>96 || Key.Len()>96 ||
                     !(*Obj)->TryGetNumberField(TEXT("yaw"),Yaw) || !(*Obj)->TryGetArrayField(TEXT("cm"),XYZ) ||
                     XYZ->Num()!=3 || !(*XYZ)[0]->TryGetNumber(P.X) || !(*XYZ)[1]->TryGetNumber(P.Y) ||
-                    !(*XYZ)[2]->TryGetNumber(P.Z) || !Place(FName(*Id),FName(*Key),P,Yaw)) return false;
+                    !(*XYZ)[2]->TryGetNumber(P.Z) || !Place(TCHAR_TO_UTF8(*Id),FName(*Key),P,Yaw)) return false;
             }
             return true;
         }
@@ -99,9 +103,12 @@ namespace ObjectTrial
                 for (const auto& P : Entry.parts())
                     if (P.id()!=Entry.id() || !Body(P,World.Contacts,Def.Parts.AddDefaulted_GetRef())) return false;
                 for (const auto& V : Entry.visuals())
-                    if (V.id()!=Entry.id() || !Visual(V,Def.Visuals.AddDefaulted_GetRef())) return false;
+                    if (V.id()!=Entry.id() || !Visual(V,Def.Visuals.AddDefaulted_GetRef(),World.Contacts)) return false;
             }
-            Reserve(int32(D.total()));
+            World.Contacts.Instances.Reset();
+            World.Contacts.Labels.Reset();
+            if (!D.total()) return Definitions.IsEmpty() && !D.blocks_size() && Bytes.IsEmpty();
+            if (!Reserve(int32(D.total()))) return false;
             uint64 Offset=0;
             for (int32 I=0;I<D.blocks_size();++I)
             {
@@ -122,12 +129,12 @@ namespace ObjectTrial
                     FVector P;
                     if (!ValidId(Item.id()) || !ValidId(Item.definition_id()) || !Item.has_yaw_deg() ||
                         !Triple(Item.position_cm(),P) ||
-                        !Place(FName(UTF8_TO_TCHAR(Item.id().c_str())),FName(UTF8_TO_TCHAR(Item.definition_id().c_str())),
+                        !Place(Item.id(),FName(UTF8_TO_TCHAR(Item.definition_id().c_str())),
                                P,Item.yaw_deg())) return false;
                 }
                 Offset+=B.length();
             }
-            return Offset==uint64(Bytes.Num()) && uint32(Seen.Num())==D.total();
+            return Offset==uint64(Bytes.Num()) && uint32(World.Contacts.Instances.Num())==D.total();
         }
     };
 
@@ -172,7 +179,7 @@ namespace ObjectTrial
                 if (!Body(P,World.Contacts,V) || !World.Contacts.AddBody(MoveTemp(V))) return false;
             }
             for (const auto& V : Data.visuals())
-                if (!Visual(V,World.Visuals.AddDefaulted_GetRef())) return false;
+                if (!Visual(V,World.Visuals.AddDefaulted_GetRef(),World.Contacts)) return false;
             return true;
         }
         FAssemblyTrial Assembly(World);
@@ -196,7 +203,7 @@ namespace ObjectTrial
             for (const auto& Row : *Views)
             {
                 const TSharedPtr<FJsonObject>* V=nullptr;
-                if (!Row->TryGetObject(V) || !World.Visuals.AddDefaulted_GetRef().Read(**V)) return false;
+                if (!Row->TryGetObject(V) || !World.Visuals.AddDefaulted_GetRef().Read(**V,World.Contacts)) return false;
             }
             return true;
         }
@@ -234,13 +241,13 @@ struct FObjectTrialAudit
             return Record;
         };
         for (const auto& V : World.Visuals)
-            Rows.Add(FString::Printf(TEXT("%s V %s %.17g"),*V.Id.ToString().ToLower(),*V.Mesh,V.Yaw)
+            Rows.Add(FString::Printf(TEXT("%s V %s %.17g"),*Scene.Label(V.Id).ToLower(),*V.Mesh,V.Yaw)
                      +Vector(V.Origin)+Vector(V.Size)+Vector(V.Color)+Geometry(V.Panel));
         for (int32 I=0;I<Scene.Bodies.Num();++I)
         {
             const auto& B=Scene.Bodies[I];
             const auto& Material=Scene.Materials[B.Material];
-            Rows.Add(FString::Printf(TEXT("%s B %d %d %s %.17g %.17g %.17g %.17g"),*B.Id.ToString().ToLower(),
+            Rows.Add(FString::Printf(TEXT("%s B %d %d %s %.17g %.17g %.17g %.17g"),*Scene.Label(B.Id).ToLower(),
                 I,int32(B.Role),*Material.Name.ToString().ToLower(),Material.Resistance,Material.Grip,
                 Material.Hardness,Material.DragPerM)+Geometry(B));
             FVector P=B.Bounds.GetCenter();
@@ -250,7 +257,7 @@ struct FObjectTrialAudit
                 double H=-4000001.;
                 FVector2D G=FVector2D::ZeroVector;
                 const int32 Found=Scene.Support(P,H,G);
-                Rows.Add(FString::Printf(TEXT("%s S %d %d"),*B.Id.ToString().ToLower(),I,Found)+Vector(P)+Vector({H,G.X,G.Y}));
+                Rows.Add(FString::Printf(TEXT("%s S %d %d"),*Scene.Label(B.Id).ToLower(),I,Found)+Vector(P)+Vector({H,G.X,G.Y}));
             }
         }
         for (const auto& Cell : Scene.Cells)
@@ -282,14 +289,14 @@ void ObjectTrial::Audit(const FString& Path)
         auto Add=[&](const auto& Value) { Hash=FCrc::MemCrc32(&Value,sizeof(Value),Hash); };
         for (const auto& B : W.Contacts.Bodies)
         {
-            Hash=FCrc::StrCrc32(*B.Id.ToString(),Hash);
+            Hash=FCrc::StrCrc32(*W.Contacts.Label(B.Id),Hash);
             Add(B.Role); Add(B.Material);
             Hash=FCrc::MemCrc32(B.Points.GetData(),B.Points.Num()*sizeof(FVector),Hash);
             Hash=FCrc::MemCrc32(B.Indices.GetData(),B.Indices.Num()*sizeof(int32),Hash);
         }
         for (const auto& V : W.Visuals)
         {
-            Hash=FCrc::StrCrc32(*V.Id.ToString(),Hash);
+            Hash=FCrc::StrCrc32(*W.Contacts.Label(V.Id),Hash);
             Hash=FCrc::StrCrc32(*V.Mesh,Hash);
             Add(V.Origin); Add(V.Size); Add(V.Yaw);
         }
@@ -339,6 +346,22 @@ bool FObjectBlocksTest::RunTest(const FString&)
         FRideWorld W;
         return FAssemblyTrial(W).Shared(Pair.Key,Pair.Value);
     };
+    Wire::Directory Empty;
+    Empty.set_major(1);
+    Empty.set_units("cm_deg");
+    Empty.set_total(0);
+    Empty.set_inline_block("");
+    FRideWorld EmptyWorld;
+    TestTrue(TEXT("Explicit empty D control"),FAssemblyTrial(EmptyWorld).Shared(Empty,{}));
+    Empty.set_inline_block("x");
+    TestFalse(TEXT("Empty control rejects trailing bytes"),FAssemblyTrial(EmptyWorld).Shared(Empty,{}));
+    FJsonObject EmptyJson;
+    EmptyJson.SetNumberField(TEXT("major"),1);
+    EmptyJson.SetNumberField(TEXT("total"),0);
+    EmptyJson.SetStringField(TEXT("units"),TEXT("cm_deg"));
+    EmptyJson.SetArrayField(TEXT("definitions"),FRows{});
+    EmptyJson.SetArrayField(TEXT("items"),FRows{});
+    TestTrue(TEXT("Explicit empty C control"),FAssemblyTrial(EmptyWorld).Json(EmptyJson));
     const auto Good=Run(Base);
     TestTrue(TEXT("Two blocks and explicit zero"),Valid(Good));
     auto Compact=Good;
@@ -389,8 +412,8 @@ bool FObjectBlocksTest::RunTest(const FString&)
     View.set_yaw_deg(0.);
     for (int32 I=0;I<3;++I) {View.add_origin_cm(0.); View.add_size_cm(1.);}
     FWorldVisual Record;
-    TestTrue(TEXT("Positive dimensions"),Visual(View,Record));
-    View.set_size_cm(2,0.); TestFalse(TEXT("Zero height"),Visual(View,Record));
+    TestTrue(TEXT("Positive dimensions"),Visual(View,Record,W.Contacts));
+    View.set_size_cm(2,0.); TestFalse(TEXT("Zero height"),Visual(View,Record,W.Contacts));
     return true;
 }
 #endif

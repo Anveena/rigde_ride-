@@ -12,7 +12,7 @@ namespace
 {
     using FGroup=TArray<const FWorldVisual*>;
 
-    AActor* Models(UWorld& World,const FString& Path,const FGroup& Group)
+    ARidgeObjectBatch* Models(UWorld& World,const FString& Path,const FGroup& Group)
     {
         UStaticMesh* Mesh;
         {
@@ -22,7 +22,7 @@ namespace
         if (!Mesh) return nullptr;
         const auto Bounds=Mesh->GetBounds();
         const FVector Pivot=Bounds.Origin-FVector(0.,0.,Bounds.BoxExtent.Z);
-        auto* Actor=World.SpawnActor<AActor>();
+        auto* Actor=World.SpawnActor<ARidgeObjectBatch>();
         auto* Component=NewObject<UInstancedStaticMeshComponent>(Actor);
         Actor->SetRootComponent(Component);
         Component->SetMobility(EComponentMobility::Static);
@@ -31,7 +31,7 @@ namespace
         Component->SetStaticMesh(Mesh);
         TArray<FTransform> Instances;
         Instances.Reserve(Group.Num());
-        Actor->Tags.Reserve(Group.Num());
+        Actor->InstanceIds.Reserve(Group.Num());
         double LargestAxisCm=0.;
         FBox Centers(ForceInit);
         for (const auto* Data : Group)
@@ -42,7 +42,7 @@ namespace
             const FVector Scale=Data->Size/(Bounds.BoxExtent*2.);
             const FRotator Rotation(0.,Data->Yaw,0.);
             Instances.Emplace(Rotation,Data->Origin-Rotation.RotateVector(Pivot*Scale),Scale);
-            Actor->Tags.Add(Data->Id); // Immutable instance index -> placement ID.
+            Actor->InstanceIds.Add(Data->Id); // Immutable instance index -> placement ID.
         }
         // Only spatially extended batches need a per-view distance limit. Use the
         // largest member so smaller instances cannot hide a larger one. At 90 deg
@@ -56,10 +56,10 @@ namespace
         return Actor;
     }
 
-    AActor* Panel(UWorld& World,const FWorldVisual& Data,UMaterialInterface* Material)
+    ARidgeObjectBatch* Panel(UWorld& World,const FWorldVisual& Data,UMaterialInterface* Material)
     {
         const FContactMesh& Surface=Data.Panel;
-        auto* Actor=World.SpawnActor<AActor>();
+        auto* Actor=World.SpawnActor<ARidgeObjectBatch>();
         auto* Mesh=NewObject<UProceduralMeshComponent>(Actor);
         Actor->SetRootComponent(Mesh);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -98,7 +98,7 @@ void ObjectDisplay::Build(UWorld& World,UMaterialInterface* Material,TArray<TWea
             continue;
         }
         auto* Actor=Panel(World,Data,Material);
-        Actor->Tags.Add(Data.Id);
+        Actor->InstanceIds.Add(Data.Id);
         Actors.Add(Actor);
     }
     for (const auto& Group : Groups)
@@ -117,7 +117,8 @@ int32 ObjectDisplay::Count(const TArray<TWeakObjectPtr<AActor>>& Actors)
         if (!Actor.IsValid()) return INDEX_NONE;
         const auto* Component=Cast<UInstancedStaticMeshComponent>(Actor->GetRootComponent());
         const int32 Count=Component ? Component->GetInstanceCount() : 1;
-        if (Count!=Actor->Tags.Num()) return INDEX_NONE;
+        const auto* Batch=Cast<ARidgeObjectBatch>(Actor.Get());
+        if (!Batch || Count!=Batch->InstanceIds.Num()) return INDEX_NONE;
         Total+=Count;
     }
     return Total;

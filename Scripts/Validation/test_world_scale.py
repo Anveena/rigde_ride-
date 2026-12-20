@@ -36,10 +36,13 @@ def position(case,i):
     return 5+(tile%32*50+cell//20+.5)*1.4,(offset+cell%20-9.5)*1.6
 
 
-def fixture(source,n,case):
+def fixture(source,n,case,*,legacy=None):
     rng=random.Random(SEED)
     catalog=wire.read_catalog(source,True)
     scene=next(s for s in catalog["scenes"] if s["id"]=="CollisionLab")
+    if legacy is None:
+        installed=wire.pb.ObjectDirectory.FromString((source/scene["objects"]).read_bytes())
+        legacy=not installed.HasField("identity_version")
     for key in wire.STREAMS:
         if key in scene:
             catalog["files"].remove(scene.pop(key))
@@ -53,7 +56,7 @@ def fixture(source,n,case):
         rows.append(dict(id=f"Item_{i}",object="slab" if i%10==0 else "meadow",
                          positionM=[round(x,4),round(y,4),0],yaw=rng.choice((0,90,180,270))))
     data["placements"]=rows
-    files=wire.object_files(scene,data)
+    files=wire.object_files(scene,data,legacy=legacy)
     catalog["files"].extend(files)
     files[wire.CATALOG]=wire.catalog_bytes(source,catalog,overrides=files)
     directory=wire.pb.ObjectDirectory.FromString(files[scene["objects"]])
@@ -177,7 +180,7 @@ def exercise(args):
             groups={1:["Solo"],2:["Duo"],3:["Duo"]}.get(level,["Cluster","Spread"])
             for case in args.case:
                 print("prepare",level,case,flush=True)
-                blobs=fixture(package/"RidgeRide/Maps",n,case)
+                blobs=fixture(package/"RidgeRide/Maps",n,case,legacy=args.legacy)
                 for name,data in blobs.items():
                     (maps/name).write_bytes(data)
                     inventory.append(dict(n=n,case=case,file=name,bytes=len(data),sha256=digest(data),seed=SEED))
@@ -210,6 +213,7 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package",type=Path)
     parser.add_argument("report",type=Path)
+    parser.add_argument("--legacy",action="store_true",default=None,help="emit frozen pre-identity PB for byte-identical comparisons")
     parser.add_argument("--level",type=int,nargs="+",choices=LEVELS,default=list(LEVELS))
     parser.add_argument("--case",nargs="+",choices=CASES,default=CASES)
     parser.add_argument("--mode",nargs="+",choices=MODES,default=MODES)
