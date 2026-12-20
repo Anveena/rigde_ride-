@@ -90,3 +90,32 @@ Invoke-WorldCheck report_capacity_scale @($base,"$out/Projection","--compare",$l
 ~~~
 
 检查 projection.csv、equal.csv 和 observations.csv。每组状态、原生摘要、查询、显示及各自绝对预算分别判定。四种历史表示另按[编码与分块](../ridge-performance/SKILL.md#选用例)跑 test_world_trial.py --compact，核对显式空表、无流和非空样本。
+
+## 分区随机读取与全量参考
+
+DATA-04 依赖 DATA-01、DATA-02、G15 容量与身份。按[构建交付](../ridge-build-delivery/SKILL.md)持锁，用匹配当前源码的完整 Development 包作 $pkg。$ref 取保留的 TravelG1803 或支持 G15 整场装配的完整包，标明实际版本。无旧包时，可用当前完整包的原整场路径重新冻结，另列同版对照。$py 为引擎 Python。要求 Win64 本地文件支持字节范围锁，使用未占用的字母数字 $id。引擎环境变量、工具链和自动化入口同 DATA-01。
+
+~~~powershell
+$base = "$PWD/Saved/Reports/Tests/WorldData/G19/$id"
+$tool = "Scripts/Validation/test_world_partition.py"
+& $py -I -B -X utf8 -u $tool freeze $ref "$base/Before"
+if ($LASTEXITCODE) { throw 'Eager baseline failed' }
+& $py -I -B -X utf8 -u $tool cost "$base/Costs"
+if ($LASTEXITCODE) { throw 'Cost diagnostics failed' }
+& $py -I -B -X utf8 -u $tool run $pkg "$base/Before" "$base/${id}Run"
+if ($LASTEXITCODE) { throw 'Partition suite failed' }
+& $py -I -B -X utf8 -u Scripts/Validation/test_partition_scale.py $pkg "$base/Million"
+if ($LASTEXITCODE) { throw 'Million-instance partition failed' }
+# 在其他套件结束后单独复测
+$trial = "$PWD/Saved/Packages/Win64/Experiments/${id}Run-Spatial"
+& $py -I -B -X utf8 -u $tool first $trial "$base/${id}Run" "$base/LocalRepeat"
+if ($LASTEXITCODE) { throw 'First region changed' }
+~~~
+
+- [冻结样本](../../../Scripts/Validation/partition_fixture.py)与分区编译器独立。保留 Before 下的 reference.pb、baseline.csv、projection.csv、eager-reads.csv 与 Run 的 blocks.csv。整场格式中样点补面并用接触代理装配，核对同一实例批次的读取量。新格式的逐部件对照直接取原始样本。复核前不要改动冻结源。
+- [资源测试](../../../Scripts/Validation/test_partition_cost.py)核对 Sample 下 regions.csv 与 dependencies.csv 的闭包、共享归属和规模。等额预算应成功，少一字节、误引远区、硬引用断链和环等应拒绝。查看 rejected.csv 中的区域、引用链与字节。实际驻留另验。
+- [分区测试](../../../Scripts/Validation/test_world_partition.py)从 Saved/Temp/WorldData 下临时场地生成 Partition.pb，由公开仅数据入口发布 Spatial 和 Updated 两个实验包。核对前后清单、基包和统一指针。不可在原包注入坏页。仅数据更新的区域报告在 Saved/Reports/Tests/WorldData/Partitions 下按版本留存。
+- [原生测试](../../../Source/RidgeRide/Tests/World/PartitionTests.cpp)使用独立 UserDir。Run/Saved/Temp/Partition 下保留 suite.pb、目录、流和逐查询 result.pb。按 layouts.csv 核对原序、反序、重复编译字节。queries.csv 和 reads.csv 逐行核对键、精确变换、原名、材质、共享几何、读取偏移、重复和漏读。检查双墩、长护栏两端、上下层、极小偏移、负坐标、显式空页、稀疏空区、超 1 MiB 定义、乱序重叠查询与单层读取。复杂件核对候选包含全部相交面且少于总面数。
+- Startup 全流上锁仍须建席。Guard/locks.csv 只放开道路的两页，首次和重试必须得到相同结果，故意读取锁定的远景必须失败。检查 source-rejections、offline-rejections、mismatch、Run/game.log 与相应 result.pb，目录不合法时拒绝打开，使用坏页时不返回部分结果。真实启动拒绝还须有退出请求且无 RidgeReady。
+- [百万件](../../../Scripts/Validation/test_partition_scale.py)重新编译并全量核验 1,000,001 件，核对首尾、倒数第二件和原点的 reads.csv。每点只允许一页实例、一份共享定义和一页名称。
+- first.csv 单列正常退出的启动到建席时间、另次进程目录打开与首次近区读取耗时。两段操作用时相加不包含中间自动化等待。保留每次 Monitor 记录，按[性能对照](../ridge-performance/SKILL.md)另判性能。接续 DATA-01 两批互读、Messages 与 Boundary、DATA-02 全矩阵和 DATA-03 的身份、空间、容量与合并压力。失败时保留现场，以新批次从相同 reference.pb 复跑。

@@ -1,0 +1,33 @@
+syntax = "proto3";
+package ridge.probe;
+option optimize_for = LITE_RUNTIME;
+import "World/runtime.proto";
+
+message RegionQuery {
+  string id = 1;
+  repeated runtime.Extent boxes = 2;
+  runtime.Layer layer = 3;
+  bool names = 4;
+  string rejection = 5;
+}
+message SpatialCase {
+  string folder = 1;
+  repeated RegionQuery queries = 2;
+  string rejection = 3;
+}
+message SpatialSuite { repeated SpatialCase cases = 1; }
+message Transfer {
+  uint32 page = 1;
+  uint64 offset = 2;
+  uint32 length = 3;
+}
+message RegionResult {
+  repeated runtime.Instance items = 1;
+  repeated runtime.Shape shapes = 2;
+  repeated Transfer reads = 3;
+  uint32 before_names = 4;
+  uint64 candidates = 5;
+  string error = 6;
+  double read_ms = 7;
+  repeated uint32 single_candidates = 8;
+}

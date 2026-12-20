@@ -166,8 +166,20 @@ def update(engine, package, workspace, scene, version):
     files = catalog["files"]
     with TemporaryDirectory(dir=workspace) as stage:
         changed = wire.object_files(entry, objects, workspace, output=Path(stage))
+        # Opt-in offline partition fixture. Never convert an existing production map.
+        source = workspace/"Assets/Maps"/name/"Partition.pb"
+        if source.is_file():
+            from world_partition import compile_partition
+            require(not changed, "Partition profile cannot mix eager objects and pages")
+            require(0 < source.stat().st_size <= wire.INT32_MAX, "Partition source length")
+            spatial = wire.pb.PartitionSource.FromString(source.read_bytes())
+            require(spatial.scene_id == name, "Partition source scene mismatch")
+            compile_partition(spatial, Path(stage), report=ROOT/"Saved/Reports/Tests/WorldData/Partitions"/version)
+            for key, suffix in wire.PARTITION.items():
+                entry[key] = f"{name}.{suffix}"
+                changed[entry[key]] = Path(stage)/entry[key]
         removed = set()
-        for stream,suffix in wire.STREAMS.items():
+        for stream,suffix in (wire.STREAMS | wire.PARTITION).items():
             if stream in old:
                 filename = old[stream]
                 require(filename == f"{scene}.{suffix}", "unexpected old object stream")

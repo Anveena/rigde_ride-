@@ -4,6 +4,7 @@
 #include "World/Collision/ContactScene.h"
 
 class FJsonObject;
+namespace WorldMessages { class FSpatialStore; }
 
 struct FWorldVisual
 {
@@ -20,6 +21,7 @@ struct FWorldVisual
 // Immutable terrain and facility data. No mode, player or tuning state.
 struct FRideWorld : RideSurface::FCourse
 {
+    TSharedPtr<const WorldMessages::FSpatialStore> Partition;
     FContactScene Contacts;
     TArray<FWorldVisual> Visuals;
     struct FInspectionPoint { FString Name; FVector2D XY; double Yaw; };

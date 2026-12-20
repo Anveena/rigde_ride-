@@ -234,6 +234,14 @@ namespace WorldMessages
                 E.World.Trails=Add(E.Id+TEXT(".trails"),TEXT("trails"));
                 if (S.has_contact()) E.World.ContactLayer=Add(UTF8_TO_TCHAR(S.contact().c_str()),TEXT("contact"));
             }
+            if (S.has_partition() || S.has_pages())
+            {
+                Error=Prefix+TEXT("partition/pages");
+                if (S.has_field() || E.Objects || S.partition()!=S.id()+".partition.pb" ||
+                    S.pages()!=S.id()+".pages.pb") return false;
+                Add(E.Id+TEXT(".partition.pb"),TEXT("partition"));
+                Add(E.Id+TEXT(".pages.pb"),TEXT("pages"));
+            }
             if (E.Objects) Add(E.Id+TEXT(".objects.pb"),TEXT("objects"));
             if (E.External) Add(E.Id+TEXT(".instances.pb"),TEXT("instances"));
             if (E.Visuals) Add(E.Id+TEXT(".visuals.pb"),TEXT("visuals"));

@@ -143,6 +143,8 @@ message Scene {
   optional string objects = 8;
   optional string instances = 9;
   optional string visuals = 10;
+  optional string partition = 11;
+  optional string pages = 12;
 }
 message Payload {
   string name = 1;
@@ -161,4 +163,78 @@ message Catalog {
 message SceneManifest {
   bytes catalog = 1;
   optional fixed32 crc32 = 2;
+}
+
+// Partition v1. All bounds are closed, XYZ in double centimetres.
+enum Layer {
+  UNSPECIFIED = 0;
+  HEIGHT = 1;
+  DISPLAY = 2;
+  ROAD = 3;
+  VEGETATION = 4;
+  OBJECT = 5;
+  SURFACE = 6;
+  ROUTE = 7;
+  DISTANT = 8;
+  DYNAMIC = 9;
+  AUDIO = 10;
+}
+message Extent { repeated double lo = 1; repeated double hi = 2; }
+message AssetCost {
+  string id = 1;
+  string kind = 2;
+  uint64 size_bytes = 3;
+  repeated string hard = 4;
+  Extent region = 5; // Absent for global assets.
+}
+message FaceGroup { Extent bounds = 1; repeated uint32 triangles = 2; }
+message Shape {
+  string id = 1;
+  Layer layer = 2;
+  Part part = 3; // geometry in local cm, or ordered XYZ samples for height and route
+  repeated string assets = 4;
+  repeated FaceGroup groups = 5; // derived local-space triangle index
+}
+message PartitionSource {
+  uint32 major = 1;
+  string scene_id = 2;
+  repeated Shape shapes = 3;
+  repeated Instance items = 4; // definition_id selects shape, one row per component
+  repeated AssetCost assets = 5;
+}
+message Placement {
+  fixed64 stable_id = 1;
+  string definition_id = 2;
+  repeated double local_cm = 3;
+  optional double yaw_deg = 4;
+  Extent bounds = 5; // world
+  repeated double residual_cm = 6; // optional XYZ compensation for local translation
+}
+message Label { fixed64 stable_id = 1; string name = 2; }
+message Page {
+  uint32 major = 1;
+  optional uint32 ordinal = 2;
+  repeated Placement items = 3;
+  Shape shape = 4;
+  repeated Label labels = 5;
+}
+message PageRef {
+  Block block = 1;
+  Layer layer = 2; // placements only
+  Extent bounds = 3;
+  repeated double origin_cm = 4;
+  repeated string dependencies = 5; // shape ids
+  string shape_id = 6; // shared definition page
+  fixed64 first_id = 7; // name page, sorted by stable_id
+  fixed64 last_id = 8;
+  uint32 cell_cm = 9;
+}
+message PartitionIndex {
+  uint32 major = 1;
+  string scene_id = 2;
+  repeated PageRef pages = 3;
+  uint64 length = 4;
+  optional fixed32 stream_crc32 = 5;
+  uint32 total = 6;
+  uint32 identity_version = 7;
 }

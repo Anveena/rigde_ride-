@@ -1,5 +1,6 @@
 #include "RuntimeMessages.h"
 #include "ObjectAssembly.h"
+#include "SpatialStore.h"
 #include "World/Collision/ContactScene.h"
 #include "Debug/RideBaseline.h"
 #include "HAL/FileManager.h"
@@ -104,6 +105,12 @@ namespace WorldMessages
         FRideWorld& World=Entry.World;
         if (!VerifyTerrain(Folder,Entry,Error) ||
             !Physics(Folder,Files.FindChecked(TEXT("Physics.pb")),World.Contacts,Error)) return false;
+        const FString IndexName=Entry.Id+TEXT(".partition.pb");
+        if (const auto* Index=Files.Find(IndexName))
+        {
+            World.Partition=FSpatialStore::Open(Folder,Entry.Id,*Index,Files.FindChecked(Entry.Id+TEXT(".pages.pb")),World.Contacts.Materials,Error);
+            return World.Partition.IsValid();
+        }
         if (!Entry.Objects) return true;
         const FString& Scene=Entry.Id;
         const bool External=Entry.External;

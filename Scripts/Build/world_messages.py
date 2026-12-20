@@ -184,15 +184,16 @@ def object_files(entry, objects, workspace=ROOT, *, output=None, legacy=False):
     return files
 
 
+PARTITION = {"partition":"partition.pb", "pages":"pages.pb"}
 CATALOG = "Scenes.pb"
-KINDS = {"Physics.pb":"physics", ".objects.pb":"objects", ".instances.pb":"instances",
+KINDS = {".partition.pb":"partition", ".pages.pb":"pages", "Physics.pb":"physics", ".objects.pb":"objects", ".instances.pb":"instances",
          ".visuals.pb":"visuals", ".bin":"terrain", ".trails":"trails", ".field":"field", ".contact":"contact"}
 WORLD_FIELDS = {"light":"light","altitudeMeters":"altitude_meters","snowFromY":"snow_from_y_cm",
                 "tileMaterials":"tile_materials","finishX":"finish_x_cm","route":"route"}
 PROFILE_FIELDS = {"minX":"min_x_cm","halfWidth":"half_width_cm","timedLength":"timed_length_cm",
                   "heightCm":"height_cm","surface":"surface"}
 PROFILE_PAIRS = {"sections":"sections","ramps":"ramps","snowBands":"snow_bands","straights":"straights"}
-ENTRY_FIELDS = ("id","level","mode","variant","field","contact","objects","instances","visuals")
+ENTRY_FIELDS = ("id","level","mode","variant","field","contact","objects","instances","visuals",*PARTITION)
 
 
 def write_point(out, point):
@@ -413,9 +414,18 @@ def read_catalog(folder, verify=False):
                     require("objects" in scene and scene[key] == scene["id"] + "." + suffix and
                             scene[key] in files and scene[key] not in expected, "Invalid object payload reference")
                     expected.add(scene[key])
+            if PARTITION.keys() & scene.keys():
+                from world_partition import verify_partition
+                require("objects" not in scene and "field" not in scene, "Expected isolated partition profile")
+                for key, suffix in PARTITION.items():
+                    name = scene["id"] + "." + suffix
+                    require(scene.get(key) == name and name in files and name not in expected,
+                            "Invalid partition payload reference")
+                    expected.add(name)
+                verify_partition(folder, scene["id"], materials)
             if "objects" in scene:
                 verify_objects(folder, scene, materials)
-        require(expected == {f for f in files if payload(f).kind in STREAMS}, "Unreferenced object payload")
+        require(expected == {f for f in files if payload(f).kind in (STREAMS | PARTITION)}, "Unreferenced object payload")
     return dict(default=catalog.default_scene,scenes=scenes,files=files)
 
 
