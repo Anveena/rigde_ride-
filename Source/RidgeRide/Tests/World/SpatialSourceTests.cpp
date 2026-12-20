@@ -126,7 +126,8 @@ bool FSpatialPagesTest::RunTest(const FString&)
     using namespace RideQuery;
     using ObjectAssembly::StableId;
     if (!FRideWorld::Get().Partition) return false;
-    const auto Q=FQuery::Current();
+    auto Q=FQuery::Current();
+    Q.Offline=true;
     auto Whole=Q;
     Whole.Exhaustive=true;
     auto Across=[](const FQuery& View)
@@ -186,7 +187,8 @@ bool FSpatialUnavailableTest::RunTest(const FString&)
 {
     using namespace RideQuery;
     if (!FRideWorld::Get().Partition) return false;
-    const auto Q=FQuery::Current();
+    auto Q=FQuery::Current();
+    Q.Offline=true;
     const auto R=Q.Support({0.,0.,30.});
     const auto Empty=Q.Ray({-99500.,-99500.,10.},{-99500.,-99500.,1.},EUse::Block);
     AddInfo(TEXT("SpatialUnavailable ")+R.Error);

@@ -61,7 +61,7 @@ if ($LASTEXITCODE) { throw 'Cutbank wheel contact changed' }
 ~~~
 
 - [合成几何](../../../Source/RidgeRide/Tests/World/WorldQueryTests.cpp)在 Solo/game.log 留下 SpatialQuery 和 SpatialHit。核对正反装配各 75 组索引与全量结果和 10 个缺区或旧世界拒绝，含 250 km/h 的一步及六步，斜障碍、擦边、连续命中、隧道和同桥四部件。另验同一部件的低顶必须挡住安全候选，相邻共面接缝应允许脚底相切。对照平面解析时间和旧支撑、球扫、阻力入口。首差按 reverse、row、实例和部件定位。
-- [真实来源](../../../Source/RidgeRide/Tests/World/SpatialSourceTests.cpp)的 Solo、Split 查逐席 SpatialCamera 与无遮挡对照。Mountain 查两处实测路肩、旧树与迁移重叠。Missing 锁定整个页流，交叠查询须报告缺页且无部分结果，远端空区仍就绪。解锁后 Reload 逐部件核对桥、路、长栏、旋转树干、远区往返和上下层。核对 results.csv 的六条通过记录及基包清单。
+- [真实来源](../../../Source/RidgeRide/Tests/World/SpatialSourceTests.cpp)的 Solo、Split 查逐席 SpatialCamera 与无遮挡对照。Mountain 查两处实测路肩、旧树与迁移重叠。Missing 锁定整个页流，骑手在空区建席，离线探针仍查原桥面和空区。交叠查询须报告缺页且无部分结果，远端空区仍就绪。原桥面拒读对实车的影响另验 [PERF-05](../ridge-performance/SKILL.md#单席分区流送)。解锁后 Reload 逐部件核对桥、路、长栏、旋转树干、远区往返和上下层。核对 results.csv 的六条通过记录及基包清单。
 - 默认矩阵 437 项，补 highShoulder 才是 441 项。compare 严格比较 samples.csv 中除 step_us 外每个字段，保留 differences.csv。旧 0026 的树名拼写差异见 [G15 记录](../../../Saved/Reports/Tests/WorldData/G15/)。不要做大小写归一化。另跑本技能的制作源、换件、近景和 test_object_display.py，接续[玩法验证](../ridge-playtest/SKILL.md#int-与-phy)的 Full、Modes、Shoulders、Replay。
 - shoulders 复用[路肩采集](../ridge-performance/SKILL.md#路肩重分配与回退复核)的四秒轮胎轨迹。核对两包四档各前 480 步的状态、查询、事件、接触及第 121 至 480 步零热分配。结果写入 Wheels/summary.csv。仅验证功能，实际画面性能和分配栈另验。
 

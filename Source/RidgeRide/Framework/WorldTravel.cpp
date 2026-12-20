@@ -81,7 +81,7 @@ uint64 FRideTravel::WorldId()
 uint64 FRideTravel::Begin(bool Menu)
 {
     check(IsInGameThread());
-    if (bRecovering || Phase==ERideTravel::Traveling || Phase==ERideTravel::Starting) return 0;
+    if (bRecovering || Phase==ERideTravel::Traveling || Phase==ERideTravel::Starting || Phase==ERideTravel::Priming) return 0;
     Pending.Reset();
     Failure.Reset();
     bReturning=Menu;

@@ -29,7 +29,7 @@ namespace RideBaseline
     {
         if (Current && InPhase==EPhase::Parse) ++Current->Parses;
         if (Current && InPhase==EPhase::Mesh) ++Current->MeshLoads;
-        if (Enabled) Start=FPlatformTime::Cycles64();
+        if (IsInGameThread() && Enabled) Start=FPlatformTime::Cycles64();
     }
     FPhase::~FPhase()
     {
@@ -135,6 +135,13 @@ namespace RideBaseline
         if (!Steps.Num()) PrepareCounters();
         Current=&Steps.AddDefaulted_GetRef().Queries;
         Started=FPlatformTime::Cycles64();
+    }
+
+    void AbortStep()
+    {
+        if (!Current) return;
+        Current=nullptr;
+        Steps.Pop(EAllowShrinking::No);
     }
 
     void EndStep(TArrayView<FBikeSimulation*> Bikes)

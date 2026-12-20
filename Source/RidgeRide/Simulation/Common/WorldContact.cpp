@@ -1,4 +1,5 @@
 #include "Simulation/Bike/BikeSimulation.h"
+#include "Framework/RideStreaming.h"
 #include "World/Terrain/WorldDefinition.h"
 #include "Simulation/Common/SnowContact.h"
 
@@ -48,6 +49,8 @@ void FBikeSimulation::ResolveWorldContact()
     const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
     auto& S=State;
     const auto& Prev=PreviousState;
+    if (S.Life==Prev.Life && !S.IsDown())
+        FRideStreaming::Require((FBox(Prev.Position,Prev.Position)+S.Position).ExpandBy(200.));
     if (Scene.Bodies.IsEmpty() || S.IsDown() || S.Life!=Prev.Life || S.SnowRecovery>0.) return;
     FWorldHit Hit;
     FName Part;

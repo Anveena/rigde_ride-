@@ -93,7 +93,7 @@ void FBikeSimulation::AdvanceTo(double Time, const FRideTuning& Tuning)
         while (Consumed < Events.Num() && Events[Consumed].Time <= StepEnd &&
                Events[Consumed].ConsumedStep <= StepIndex)
         {
-            auto& Input = Events[Consumed++];
+            auto Input = Events[Consumed++];
             Input.ConsumedStep = StepIndex;
             Consume(Input);
             if (CaptureInput) ConsumedInputs.Add(Input);
@@ -116,7 +116,12 @@ void FBikeSimulation::AdvanceTo(double Time, const FRideTuning& Tuning)
                 ImpactResponse(Away,-State.Speed*(Away|FRotator(0.,State.TravelYaw,0.).Vector()),true,1.,TEXT("trail"),State.TrailFeature);
         }
     }
-    if (Consumed > 0)
+    if (StagedInputs!=INDEX_NONE)
+    {
+        check(EndStep<=StepIndex && StagedInputs==0);
+        StagedInputs=Consumed;
+    }
+    else if (Consumed > 0)
     {
         ConsumedCount+=Consumed;
         Events.RemoveAt(0, Consumed, EAllowShrinking::No);

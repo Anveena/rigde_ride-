@@ -1,4 +1,5 @@
 #include "RidgeGameMode.h"
+#include "RideStreaming.h"
 #include "Debug/RideBaseline.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Integration/RideInputFixture.h"
@@ -127,11 +128,47 @@ void ARidgeGameMode::BeginRidePrototype()
     // The device queue and the simulation must agree on the exact boundary.
     for (auto& T : Traces) T.Close();
     Traces.Reset();
-    const FString Session=FGuid::NewGuid().ToString(EGuidFormats::Digits);
     RideStartCycles = FPlatformTime::Cycles64();
     Clock.Start(0.);
     auto* Viewport = Cast<URidgeViewport>(GetGameInstance()->GetGameViewportClient());
     if (Viewport) Viewport->BeginRideInput(RideStartCycles);
+    InitialPositions.Reset();
+    Streaming.Reset();
+    if (FRideWorld::Get().Partition)
+    {
+        Streaming=MakeShared<FRideStreaming>(*GetWorld(),BlockMaterial);
+        Journals.SetNum(Riders.Num());
+        const auto& Config=FRidgeLaunch::Get();
+        for (const auto& Rider : Riders)
+        {
+            if (!Rider.IsValid()) continue;
+            Rider->SetActorTickEnabled(false);
+            Rider->Review={};
+            Rider->GetSimulation().RestoreInput({});
+            FVector P=Rider->GetActorLocation();
+            const int32 Slot=InitialPositions.Num();
+            if (!bInspecting && Slot<Config.Quick && Config.Position.IsSet() &&
+                RidePractice::Describe(PracticeMode).Group==RidePractice::EGroup::Free)
+            {
+                const double Lane=Config.Quick==2 ? (Slot ? 190. : -190.) : 0.;
+                P=Config.Position.GetValue()+FRotator(0.,Config.Yaw.Get(RideSurface::StartYaw()),0.).RotateVector(FVector(0.,Lane,0.));
+            }
+            InitialPositions.Add(P);
+        }
+        if (!InitialPositions.IsEmpty())
+        {
+            if (Viewport) Viewport->Travel.Phase=ERideTravel::Priming;
+            Clock.Block(0.,true);
+            return;
+        }
+    }
+    StartReadyRide();
+}
+
+void ARidgeGameMode::StartReadyRide()
+{
+    auto* Viewport=Cast<URidgeViewport>(GetGameInstance()->GetGameViewportClient());
+    const FString Session=FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const auto& Launch = FRidgeLaunch::Get();
     const auto& Drill = RidePractice::Describe(PracticeMode);
     const bool Free = Drill.Group == RidePractice::EGroup::Free;
@@ -146,8 +183,15 @@ void ARidgeGameMode::BeginRidePrototype()
         if (Rider.IsValid())
         {
             if (Launch.Timing()) Rider->ConfigureLab(Lab);
-            Rider->RestartSimulation(0., Start);
             auto& Sim = Rider->GetSimulation();
+            FBikeSimulation::FInputCursor Pending;
+            if (Streaming) Pending=Sim.InputCursor();
+            Rider->RestartSimulation(0., Start);
+            if (Streaming)
+            {
+                Sim.RestoreInput(MoveTemp(Pending));
+                Rider->SetActorTickEnabled(true);
+            }
             if (Launch.LabTools()) Sim.SetPracticeLevel(Lab.Level);
             if (Seat < Launch.Quick && Free)
             {
@@ -212,6 +256,7 @@ void ARidgeGameMode::EndPlay(const EEndPlayReason::Type Reason)
 #endif
     if (FRidgeLaunch::Get().Record) SaveTraces(TEXT("end"));
     for (auto& T : Traces) T.Close();
+    Streaming.Reset();
     Super::EndPlay(Reason);
 }
 
@@ -247,7 +292,7 @@ void ARidgeGameMode::InspectObjects(const FKey& Key)
 
 void ARidgeGameMode::DebugClock(const FKey& Key)
 {
-    if (!ShowDebug || !Clock.Running()) return;
+    if (!ShowDebug || !Clock.Running() || Clock.Blocked()) return;
     const double Now = FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-RideStartCycles);
     if (Key == EKeys::Period) Clock.SingleStep(Now);
     else if (Key == EKeys::Pause) Clock.TogglePause(Now);
@@ -276,13 +321,26 @@ void ARidgeGameMode::Tick(float DeltaSeconds)
             Rider->GetSimulation().ClearToss();
         }
     }
-    const double Now = FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-RideStartCycles);
-    const uint64 EndStep = Clock.BeginFrame(Now);
     TArray<FBikeSimulation*, TInlineAllocator<16>> Bikes;
     for (const auto& Rider : Riders)
     {
         Bikes.Add(&Rider->GetSimulation());
     }
+    if (Streaming)
+    {
+        Streaming->Pump(Bikes);
+        if (!InitialPositions.IsEmpty())
+        {
+            if (!Streaming->Prime(InitialPositions)) return;
+            InitialPositions.Reset();
+            Clock.Resume(FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-RideStartCycles));
+            StartReadyRide();
+            return;
+        }
+        if (Journals.Num()!=Bikes.Num()) Journals.SetNum(Bikes.Num());
+    }
+    const double Now = FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-RideStartCycles);
+    const uint64 EndStep = Clock.BeginFrame(Now);
 #if WITH_DEV_AUTOMATION_TESTS
     const uint64 FirstStep = Clock.StepIndex();
     const uint64 StartCycles = bMeasureRideSteps ? FPlatformTime::Cycles64() : 0;
@@ -290,9 +348,20 @@ void ARidgeGameMode::Tick(float DeltaSeconds)
     while (Clock.StepIndex() < EndStep)
     {
 #if WITH_DEV_AUTOMATION_TESTS
-        FRideInputFixture::Late(Clock.StepIndex());
+        if (!Clock.Blocked()) FRideInputFixture::Late(Clock.StepIndex());
 #endif
-        AdvanceRiders(Clock.AdvanceStep(), Bikes);
+        if (Streaming && !Streaming->Begin(Bikes,Clock.StepIndex()))
+        {
+            if (!Clock.Blocked()) for (auto* Bike : Bikes) Bike->FreezeLiveInputs(Now);
+            Clock.Block(Now);
+            break;
+        }
+        if (!AdvanceRiders(Bikes))
+        {
+            if (!Clock.Blocked()) for (auto* Bike : Bikes) Bike->FreezeLiveInputs(Now);
+            Clock.Block(Now);
+            break;
+        }
     }
     for (auto& T : Traces) T.FlushIfDue();
 #if WITH_DEV_AUTOMATION_TESTS
@@ -305,20 +374,24 @@ void ARidgeGameMode::Tick(float DeltaSeconds)
 }
 
 // Advance all seats before resolving interactions. Diagnostics capture the resolved step.
-void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bikes)
+bool ARidgeGameMode::AdvanceRiders(TArrayView<FBikeSimulation*> Bikes)
 {
 #if WITH_DEV_AUTOMATION_TESTS
     RideBaseline::BeginStep();
 #endif
-    for (const auto& Rider : Riders) Rider->AdvanceSimulation(Time);
+    if (Streaming)
+        for (int32 I=0;I<Bikes.Num();++I) Journals[I].Stage(*Bikes[I]);
+    for (const auto& Rider : Riders) Rider->AdvanceSimulation(Clock.NextStepTime(),Streaming.IsValid());
     Nearby.Reset();
     Nearby.Append(Branches);
-    if (RideSurface::Mountain())
+    bool Valid=true;
+    if (Streaming || RideSurface::Mountain())
     {
         TArray<FBikeSimulation*,TInlineAllocator<16>> Ordered;
         Ordered.Append(Bikes.GetData(),Bikes.Num());
-        if (!ensure(FBikeInteractions::Order(Ordered))) return;
-        for (const auto* Bike : Ordered) RideSurface::Nearby(Bike->GetState().Position, Nearby);
+        Valid=ensure(FBikeInteractions::Order(Ordered));
+        if (Valid && RideSurface::Mountain())
+            for (const auto* Bike : Ordered) RideSurface::Nearby(Bike->GetState().Position, Nearby);
     }
     TArray<FRideInteraction>* Audit=nullptr;
 #if WITH_DEV_AUTOMATION_TESTS
@@ -329,7 +402,31 @@ void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bik
         Audit=&TravelSample->Interactions;
     }
 #endif
-    FBikeInteractions::Resolve(Bikes,Nearby,Audit);
+    if (Valid) FBikeInteractions::Resolve(Bikes,Nearby,Audit);
+    if (Streaming)
+    {
+        Valid=Streaming->Finish() && Valid;
+        for (int32 I=0;I<Bikes.Num();++I) Journals[I].Finish(*Bikes[I],Valid);
+    }
+    if (!Valid)
+    {
+        if (Audit) Audit->Reset();
+#if WITH_DEV_AUTOMATION_TESTS
+        RideBaseline::AbortStep();
+#endif
+        if (!Streaming) FPlatformMisc::RequestExitWithStatus(false,3);
+        return false;
+    }
+    if (Clock.Blocked()) Clock.Resume(FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()-RideStartCycles));
+    Clock.AdvanceStep();
+    if (Streaming)
+    {
+        for (const auto& Rider : Riders)
+        {
+            if (Rider->Review.Playing) ++Rider->Review.Skipped;
+            else if (FRidgeLaunch::Get().Review()) Rider->Review.Record(Rider->GetSimulation());
+        }
+    }
     for (int32 Seat=0;Seat<FMath::Min(Traces.Num(),Bikes.Num());++Seat)
         Traces[Seat].Capture(*Bikes[Seat]);
 #if WITH_DEV_AUTOMATION_TESTS
@@ -342,10 +439,11 @@ void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bik
         Traces[Seat].Sample(*Bikes[Seat]);
 
     const auto& Launch = FRidgeLaunch::Get();
-    if (!Launch.Timing()) return;
+    if (!Launch.Timing()) return true;
     const bool Timed = Lab.Straight >= 0 || !RideSurface::Course().HasDrills() || !Launch.LabTools();
     const double Length = Lab.TimedLength();
     for (const auto& Rider : Riders) Rider->LabRun.Record(Rider->GetSimulation(), Timed, Length);
+    return true;
 }
 
 bool ARidgeGameMode::IsThreatened(const ARidgeBike* Target) const

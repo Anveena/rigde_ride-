@@ -1,0 +1,39 @@
+#include "RideVideoMemory.h"
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+THIRD_PARTY_INCLUDES_START
+#include <dxgi1_4.h>
+THIRD_PARTY_INCLUDES_END
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
+uint64 RideVideoMemory(uint64& Budget)
+{
+    Budget=0;
+    uint64 Total=0;
+#if PLATFORM_WINDOWS
+    void* Lib=FPlatformProcess::GetDllHandle(TEXT("dxgi.dll"));
+    if (!Lib) return 0;
+    auto Create=reinterpret_cast<decltype(&CreateDXGIFactory1)>(FPlatformProcess::GetDllExport(Lib,TEXT("CreateDXGIFactory1")));
+    IDXGIFactory1* Factory=nullptr;
+    if (Create && SUCCEEDED(Create(IID_PPV_ARGS(&Factory))))
+    {
+        IDXGIAdapter1* Adapter=nullptr;
+        for (UINT Index=0;Factory->EnumAdapters1(Index,&Adapter)==S_OK;++Index)
+        {
+            IDXGIAdapter3* Stats=nullptr;
+            if (SUCCEEDED(Adapter->QueryInterface(IID_PPV_ARGS(&Stats))))
+            {
+                DXGI_QUERY_VIDEO_MEMORY_INFO Info{};
+                if (SUCCEEDED(Stats->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&Info)))
+                    { Total+=Info.CurrentUsage; Budget+=Info.Budget; }
+                Stats->Release();
+            }
+            Adapter->Release();
+        }
+        Factory->Release();
+    }
+    FPlatformProcess::FreeDllHandle(Lib);
+#endif
+    return Total;
+}

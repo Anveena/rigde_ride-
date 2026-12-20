@@ -179,12 +179,12 @@ void ARidgeBike::SubmitInput(FRideInputEvent Event)
     Simulation.Enqueue(Event);
 }
 
-void ARidgeBike::AdvanceSimulation(double Time)
+void ARidgeBike::AdvanceSimulation(double Time,bool DeferReview)
 {
-    if (Review.Playing) { ++Review.Skipped; return; }
+    if (Review.Playing) { if (!DeferReview) ++Review.Skipped; return; }
     const uint64 Before=Simulation.GetStepIndex();
     Simulation.AdvanceTo(Time-Review.Skipped*FBikeSimulation::Step, Tuning);
-    if (bReview && Simulation.GetStepIndex()!=Before) Review.Record(Simulation);
+    if (!DeferReview && bReview && Simulation.GetStepIndex()!=Before) Review.Record(Simulation);
 }
 
 void ARidgeBike::RestartSimulation(double Time, const FRideStart& Options)

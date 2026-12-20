@@ -391,7 +391,7 @@ def guarded(trial, maps, report, expected):
                 deny(stream,b.offset,b.length)
             intervals.append(dict(page=i,offset=b.offset,length=b.length,locked=i not in allowed))
         write_table(dest/"locks.csv",intervals)
-        execute(trial,dest)
+        execute(trial,dest, empty_spawn=True)
     for query in ("first","again","locked"):
         actual = probe.RegionResult.FromString((folder/(query+".result.pb")).read_bytes())
         if query=="locked":
@@ -407,7 +407,9 @@ def startup(trial, report):
     # Match the G15 eager audit and allow EndPlay to flush ready_ms.
     dest = report/"Startup"
     dest.mkdir()
-    args = [str(trial/"RidgeRide.exe"), "--scene", LAB, "--quick_start", "1", "-nullrhi",
+    # Exercise directory startup with no local payload. Keep the entire stream
+    # locked, including the area around the original bridge.
+    args = [str(trial/"RidgeRide.exe"), "--scene", LAB, "--quick_start", "1", "--spawn_xyz", "250,-40,0", "-nullrhi",
             "-nosound", "-unattended", "-forcelogflush", "-LogCmds=LogRideBaseline Verbose",
             f"-abslog={dest/'game.log'}", f"-UserDir={dest}",
             "-ExecCmds=Automation Now;RunTests RidgeRide.Launch.CurrentScene", "-seconds=2"]
@@ -423,11 +425,13 @@ def startup(trial, report):
     return float(load["ready_ms"])
 
 
-def execute(trial,dest):
+def execute(trial,dest, *, empty_spawn=False):
     args = [str(trial/"RidgeRide.exe"), "--scene", LAB, "--quick_start", "1", "-nullrhi", "-unattended",
             "-nosound", "-forcelogflush", "-LogCmds=LogRideBaseline Verbose", f"-UserDir={dest}",
             f"-abslog={dest/'game.log'}", "-ExecCmds=Automation RunTests RidgeRide.Protocol.Partition;Quit",
             "-TestExit=Automation Test Queue Empty"]
+    if empty_spawn:
+        args += ["--spawn_xyz", "250,-40,0"]
     (dest/"command.txt").write_text(subprocess.list2cmdline(args), encoding="utf8")
     result = Monitor(dest)(args, cwd=trial, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
     log = (dest/"game.log").read_text(encoding="utf-8-sig")

@@ -125,6 +125,18 @@ def collect(root,pkg,probe,moving=False,*,runs=None,fixture_options=None):
                 raise
 
 
+def partition_queue(log, safe):
+    """Only associate work that was already reported by the last durable step."""
+    rows = []
+    for line in log.splitlines():
+        match = re.search(r"StreamQueue (\w+) world=(\d+) safe=(\d+) ticket=(\d+)(.*)", line)
+        if not match or int(match[3]) > safe:
+            continue
+        rows.append(dict(event=match[1], world=match[2], safe=int(match[3]), ticket=int(match[4]),
+                         fields=dict(re.findall(r"(\w+)=([^ ]+)", match[5]))))
+    return rows[-32:]
+
+
 def recover(dest):
     """Keep only steps durably recorded for every seat. Never manufacture an interrupted tail."""
     data=dest/DATA
@@ -169,11 +181,13 @@ def recover(dest):
         build=read(dest.parent/"Package-BuildInfo.json")
     else:
         build=read(dest.parent/"probe.json")
-    return dict(safe_step=index,positions=safe[index],consumed=events,recorded=recorded,
+    regions=partition_queue(log,index)
+    return dict(safe_step=index,positions=safe[index],consumed=events,recorded=recorded,partitions=regions,
         build=build,origins=base.read_table(data/"start.csv"),
         queue=[l for l in log.splitlines() if "queue" in l.lower()][-16:],
         **(dict(snapshot=checkpoint) if checkpoint else {}),
-        absent=([] if checkpoint else ["simulation snapshot G17"])+["partition requests G21","uncommitted tail"],
+        absent=([] if checkpoint else ["simulation snapshot G17"])+
+               ([] if regions else ["partition requests G21"])+["uncommitted tail"],
         wall_s=run["exit"]-run["launch"],cpu=cpu(dest),diagnostic_only=True)
 
 

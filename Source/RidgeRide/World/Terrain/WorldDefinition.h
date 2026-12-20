@@ -13,6 +13,7 @@ struct FWorldVisual
     FVector Origin=FVector::ZeroVector, Size=FVector::ZeroVector, Color=FVector::ZeroVector;
     double Yaw=0.;
     FContactMesh Panel;
+    uint64 Part=0; // Stable submesh key for partitioned panels.
 #if WITH_DEV_AUTOMATION_TESTS && UE_BUILD_DEVELOPMENT && PLATFORM_WINDOWS
     bool Read(const FJsonObject& Data,FContactScene& Scene);
 #endif

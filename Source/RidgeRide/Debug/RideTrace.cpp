@@ -182,7 +182,7 @@ void FRideTrace::Sample(FBikeSimulation& Sim)
     const auto& Prev=Sim.GetPreviousState();
     const FFrame Frame{Step,S.Position,S.Speed,S.VerticalSpeed,S.Support.Height,S.Support.FrontGap,
         S.Support.RearGap,S.Grade,S.TravelYaw,S.bGrounded,
-        FRideWorld::Get().Contacts.Generation(),
+        FRideWorld::Get().Contacts.ForQuery().Generation(),
         S.WorldHit.Step==Step ? S.WorldHit.Body : INDEX_NONE,S.WorldHit.Part};
     if (Frames.Num()<600) Frames.Add(Frame);
     else Frames[Next]=Frame;
@@ -214,7 +214,7 @@ void FRideTrace::Sample(FBikeSimulation& Sim)
     const auto& Object=S.WorldHit;
     if (Step==Object.Step && (Object.Body!=Prev.WorldHit.Body || Prev.WorldHit.Step+1!=Step))
     {
-        const auto& Scene=FRideWorld::Get().Contacts;
+        const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
         if (Scene.Bodies.IsValidIndex(Object.Body))
         {
             const auto& Body=Scene.Bodies[Object.Body];
@@ -245,7 +245,7 @@ void FRideTrace::Save(const TCHAR* Reason) const
     IFileManager::Get().MakeDirectory(*Folder,true);
     const FString Base=Folder/FString::Printf(TEXT("%llu-%s"),LastStep,Reason);
     FString Csv=TEXT("step,x_m,y_m,z_m,speed_kmh,vz_mps,ground_m,front_cm,rear_cm,grade,yaw_deg,grounded,instance,part,material\n");
-    const auto& Scene=FRideWorld::Get().Contacts;
+    const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
     for (int32 I=0; I<Frames.Num(); ++I)
     {
         const auto& F=Frames[(Next+I)%Frames.Num()];

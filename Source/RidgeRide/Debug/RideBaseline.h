@@ -32,6 +32,7 @@ namespace RideBaseline
 #endif
     void Ready(UGameViewportClient* Viewport, int32 Actors,int32 Visuals);
     void BeginStep();
+    void AbortStep();
     bool PrepareCounters();
     int32 CapturedSteps();
     void RecordBlock(int32 Ordinal,int32 Count,uint64 Cycles);

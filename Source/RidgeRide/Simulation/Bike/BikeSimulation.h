@@ -218,4 +218,32 @@ private:
     uint64 StepIndex = 0;
     int32 ActiveAttack = 0;
     double TrickDirection = 1.0;
+
+    // INDEX_NONE outside a tentative step. The event queue is read-only
+    // until every seat and interaction has completed successfully.
+    int32 StagedInputs=INDEX_NONE;
+
+public:
+    TOptional<FVector> PendingDestination() const;
+    void RebindContacts(const FContactScene& Old,const FContactScene& New);
+    void FreezeLiveInputs(double WallTime);
+
+    // A step can overwrite at most one history slot. Keep this journal in
+    // preallocated game-thread storage, never copy the eight-second ring.
+    class FStepJournal
+    {
+    public:
+        void Stage(FBikeSimulation& Bike);
+        void Finish(FBikeSimulation& Bike,bool Commit);
+    private:
+        FRideState Current,Previous;
+        FControls Input;
+        FRewindFrame Overwritten;
+        FRideTuning Tuning;
+        int32 Head,Count,Size,Attack,Captured;
+        uint64 Index,Resolved,Consumed,Sequence;
+        uint32 LifeNumber;
+        double Launch,Direction,Alpha;
+        bool Coasting;
+    };
 };

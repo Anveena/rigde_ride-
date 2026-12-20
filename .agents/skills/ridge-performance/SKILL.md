@@ -7,6 +7,34 @@ description: 复测 RidgeRide 加载、帧时间、固定步、空间索引、�
 
 以同机、同输入、同初态和同画质验证。指定 $py 为引擎 Python，$pkg 为候选完整包，$ref 为另一个保留的完整对照包。记录两者 BuildInfo、机器、驱动、缓存、后台负载和渲染参数。使用新的批次名 $id 和报告路径 $out，每步检查退出码。避免在同机编译或清理时把时延当作正式成绩。
 
+## 单席分区流送
+
+PERF-05 验证分区场地的就绪、等待、回收与输入。按[构建交付](../ridge-build-delivery/SKILL.md)持锁，使用引擎 Python 和同源 Development 包。$ref 指向前版完整包，$pkg 指向候选。先按 [DATA-04](../ridge-world-data/SKILL.md#分区随机读取与全量参考)冻结原样本、生成成本表并跑分区验证。关闭其他 UE 测试，保留新批次的实验包直到故障测试完成。
+
+~~~powershell
+$id = 'Stream' + (Get-Date -Format yyyyMMddHHmmss)
+$out = "$PWD/Saved/Reports/Tests/WorldData/G21/$id"
+$v = 'Scripts/Validation'
+$run = "$out/${id}Run"
+$trial = "$PWD/Saved/Packages/Win64/Experiments/${id}Run-Stream"
+& $py -I -B -X utf8 -u "$v/test_world_streaming.py" $pkg $run
+if ($LASTEXITCODE) { throw 'Streaming failed' }
+& $py -I -B -X utf8 -u "$v/report_world_streaming.py" audit $run "$out/Audit"
+if ($LASTEXITCODE) { throw 'Residency failed' }
+& $py -I -B -X utf8 -u "$v/report_world_streaming.py" faults $trial $run "$out/Faults"
+if ($LASTEXITCODE) { throw 'Interruption or detail failed' }
+& $py -I -B -X utf8 -u "$v/report_world_streaming.py" resume $trial "$out/Faults" "$out/Resume"
+if ($LASTEXITCODE) { throw 'Streamed resume failed' }
+& $py -I -B -X utf8 -u "$v/report_world_streaming.py" collection $trial $run "$out/Collection"
+if ($LASTEXITCODE) { throw 'GC stress failed' }
+~~~
+
+- [主测试](../../../Scripts/Validation/test_world_streaming.py)从冻结夹具发布 Stream、Small 和 Pressure。Live 的 Assembly 对比所有部件、重复命中和 2,048 件单向探索后的名称与映射。Cycle 延迟后台完成、撤销 AI 前瞻、急转请求、在交互后注入缺区，再做五次往返。按 world、ticket、safe 核对发布前可见数和等待期间步号。Commit 要求 15 次拒绝恢复前后快照相同，五次等待中 17 条输入按序只消费一次，1,000 步与连续运行一致。Display 核对共享模型、代理替换和退出清空。
+- 核对四档 Ride 的 queue.csv、日志和 Live/Saved/whole.csv。逐步对照 480 步，121 至 480 步分配与重分配均为零。核对第 480 步前已经换区，所有发布均有相应轮廓，正常轨迹建席后等待帧为零。Small 删除远方 2,048 件后局部数量不变。Denied 锁住原出生区，Corrupt 在副本翻转桥面页一位，Budget 叠放长路。三者须记录原因、最后安全步零、请求状态 3，禁止发布或建席。Windows 启动器可能返回零，另查引擎日志。
+- [重算](../../../Scripts/Validation/report_world_streaming.py)的 audit 只读原批次，换新输出目录即可。按原始顶点筛选同范围实例，硬依赖去重。calibration.csv 对照 G19 成本、原生驻留、含代理展开的限额和显存估计。Layer 的 0 为公用开销，1 至 8 对应消息层。Resource 的 0 至 3 为世界、人车板、UI、其他渲染对象，未知和进程余量另列。核对 Ready 的在途重叠、Display 的单帧限额和 Release 的耗时。缓存冷热指解码页持有情况。
+- faults 只锁显示定义 Land，核对延迟原因和全量轨迹。另用 PERF-03 的 20 秒作业超时，核对 interrupted.json、最近完整快照、安全步、消费与分区票号。中断轮仅供诊断。若报 expired world，检查同世界发布时是否在步外为快照探针重新建立槽位表。严禁放宽异世界和错内容拒绝。resume 用同一实验包与已落盘快照启动新进程，将前缀和恢复段与完整 3,000 步参照逐步对照，核对事件、接触、所有输入和每 60 步位置。当前夹具恢复时的接触集合与出生区兼容，不能据此推断任意远区能直接恢复。
+- collection 在独立进程执行 UE 的 gc.CollectGarbageEveryFrame 1，每轮检查世界组件数回到初值。保留默认回收下未清扫的对象数，两次结果分别记录。复现首差时从对应 command.txt、原始输入与 BuildInfo 重建同条件，另跑 [OBJ-01、02、04](../ridge-contact-qa/SKILL.md)、[INT-02、Full 与跨场地](../ridge-playtest/SKILL.md)。实机画质、帧率与多席流送分开判定。
+
 ## 三种入口与重算
 
 从工程根执行。只选一种入口时先运行初始化段。使用新的绝对报告目录。每条命令结束检查 `$LASTEXITCODE` 和 result.json。按行复现时从本批次的 command.txt 取参数，使用相同输入重新生成独立夹具和 UserDir。临时安装路径已失效，不能直接照抄。原始证据只读，重算用新目录。
@@ -55,7 +83,7 @@ G13 的 A/B 使用 0025。以后核对紧邻 StepG1002 的改动时，单独开�
 - 正常 CollisionLab real 沿用历史输入，按首次呈现预热 10 秒，首个跨越 90 秒终点的完整间隔也计入，至少 10,000 个间隔。两批各普通启动一次和五次独立热启动。冷缓存单列全新 UserDir 和显式启用的空 D3D12 驱动优化流水线库，校验实际文件，系统文件与驱动全局缓存未清。不能当作整机冷启动。原离屏、空渲染、正常实机、Cinematic 分开报告。原样本到达障碍或场地边缘可能长时间停住，保留静止时长。循环骑行独立按相同四种组合、窗口和轮次执行，首段沿用原输入，之后每 720 步重试，下一步释放重试，再下一步踩踏，第 260、300 步按下与松开跳跃，第 400 步停止踩踏。任何一席连续一秒位置无变化，该路线待验。里程含重置位移。
 - 逐路线、逐模式按[阶段目标](../../../Docs/Roadmap/P00_底层架构与性能/阶段里程碑.md#画面性能目标)核对 120 FPS、P95 和逐轮长尾。6 个连续超预算间隔已跨过 50 ms，另判失败。模拟相对墙钟漂移超过 50 ms 或持续刷新超 50 ms 不推进均失败。单帧超过 50 ms 含无法归因的抢占保留并标出位置，禁止据后台占用归因。Cinematic 不设 120 保底，仍检查卡顿、样本与稳定性。
 - 旧 CSV 每席四事件按原步精度核验。控制样本另加每席 40 次踏板变化，热态至少 30 次，消费 P95 不超过两步，反馈 P95 不超过六步。时间端点为回放步中点、提交后采样和首个含该步插值结果的 D3D12 Present 调用，不含设备、扫描输出和屏幕观测。步内输入另跑下节专项。
-- 独立异常轮用强制日志刷新和 20 秒受控超时，仅终止本次作业树，每 60 步保存安全位置，每次消费落盘。interrupted.json 提供两席共同安全步、输入、位置、构建和已有队列日志。历史轮按原输入从头回放。支持完整快照的构建另按[中断恢复](../ridge-playtest/SKILL.md#全局快照与中断恢复)验证最近已发布快照与剩余全程。G21 补分区请求。重诊断不计入正式时延。
+- 独立异常轮用强制日志刷新和 20 秒受控超时，仅终止本次作业树，每 60 步保存安全位置，每次消费落盘。interrupted.json 提供两席共同安全步、输入、位置、构建和已有队列日志。历史轮按原输入从头回放。支持完整快照的构建另按[中断恢复](../ridge-playtest/SKILL.md#全局快照与中断恢复)验证最近已发布快照与剩余全程。分区场地在 partitions 中保留不晚于安全步的最近 32 条请求与发布记录，按世界代次和票号回查。重诊断不计入正式时延。
 
 ## 输入记录开销与延迟
 

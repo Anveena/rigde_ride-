@@ -14,7 +14,7 @@ struct FRideDestination
     int32 Players=1;
 };
 
-enum class ERideTravel : uint8 { Idle, Loading, Prepared, Traveling, Starting, Menu, Playing, Cancelled, Failed };
+enum class ERideTravel : uint8 { Idle, Loading, Prepared, Traveling, Starting, Priming, Menu, Playing, Cancelled, Failed };
 
 // Owned by the persistent game viewport. All operations run on the game thread.
 // A nonzero ticket replaces any uncommitted request. Zero means busy or unavailable.

@@ -12,17 +12,13 @@ namespace
 {
     using FGroup=TArray<const FWorldVisual*>;
 
-    ARidgeObjectBatch* Models(UWorld& World,const FString& Path,const FGroup& Group)
+    ARidgeObjectBatch* Models(UWorld& World,UStaticMesh* Mesh,const FGroup& Group)
     {
-        UStaticMesh* Mesh;
-        {
-            RIDGE_PHASE(Mesh);
-            Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
-        }
         if (!Mesh) return nullptr;
         const auto Bounds=Mesh->GetBounds();
         const FVector Pivot=Bounds.Origin-FVector(0.,0.,Bounds.BoxExtent.Z);
         auto* Actor=World.SpawnActor<ARidgeObjectBatch>();
+        if (!Actor) return nullptr;
         auto* Component=NewObject<UInstancedStaticMeshComponent>(Actor);
         Actor->SetRootComponent(Component);
         Component->SetMobility(EComponentMobility::Static);
@@ -56,14 +52,18 @@ namespace
         return Actor;
     }
 
-    ARidgeObjectBatch* Panel(UWorld& World,const FWorldVisual& Data,UMaterialInterface* Material)
+    ARidgeObjectBatch* Panel(UWorld& World,const FWorldVisual& Data,UMaterialInterface* Material,bool Streamed=false)
     {
         const FContactMesh& Surface=Data.Panel;
         auto* Actor=World.SpawnActor<ARidgeObjectBatch>();
+        if (!Actor) return nullptr;
         auto* Mesh=NewObject<UProceduralMeshComponent>(Actor);
         Actor->SetRootComponent(Mesh);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Mesh->RegisterComponent();
+        if (Streamed) Mesh->SetCanEverAffectNavigation(false);
+        else Mesh->RegisterComponent();
+        const FVector Anchor=Streamed ? Surface.Points[0] : FVector::ZeroVector;
+        if (Streamed) Mesh->SetWorldLocation(Anchor);
         TArray<FVector> Points,Normals;
         TArray<int32> Indices;
         for (int32 I=0;I<Surface.Indices.Num();I+=3)
@@ -72,16 +72,44 @@ namespace
             const FVector B=Surface.Points[Surface.Indices[I+1]];
             const FVector C=Surface.Points[Surface.Indices[I+2]];
             const FVector Normal=((B-A)^(C-A)).GetSafeNormal();
-            Points.Append({A,C,B});
+            const int32 J=Points.Num();
+            Points.Append({A-Anchor,C-Anchor,B-Anchor});
             Normals.Append({Normal,Normal,Normal});
-            Indices.Append({I,I+1,I+2});
+            Indices.Append({J,J+1,J+2});
+            if (Streamed)
+            {
+                Points.Append({A-Anchor,B-Anchor,C-Anchor});
+                Normals.Append({-Normal,-Normal,-Normal});
+                Indices.Append({J+3,J+4,J+5});
+            }
         }
         Mesh->CreateMeshSection_LinearColor(0,Points,Indices,Normals,{},{},{},false);
         const FVector Color=Data.Color;
-        Mesh->CreateDynamicMaterialInstance(0,Material)->SetVectorParameterValue(
-            TEXT("Color"),FLinearColor(Color.X,Color.Y,Color.Z));
+        auto* Tint=Mesh->CreateDynamicMaterialInstance(0,Material);
+        if (!Tint)
+        {
+            Actor->Destroy();
+            return nullptr;
+        }
+        Tint->SetVectorParameterValue(TEXT("Color"),FLinearColor(Color.X,Color.Y,Color.Z));
+        if (Streamed) Mesh->RegisterComponent();
+        Actor->InstanceIds.Add(Data.Id);
         return Actor;
     }
+}
+
+ARidgeObjectBatch* ObjectDisplay::Proxy(UWorld& World,const FWorldVisual& Data,UMaterialInterface* Material)
+{
+    if (!Material || Data.Panel.Points.IsEmpty() || Data.Panel.Indices.IsEmpty() ||
+        Data.Panel.Indices.Num()%3 || Data.Panel.Indices.Num()>MAX_int32/2) return nullptr;
+    for (int32 Index : Data.Panel.Indices) if (!Data.Panel.Points.IsValidIndex(Index)) return nullptr;
+    return Panel(World,Data,Material,true);
+}
+
+ARidgeObjectBatch* ObjectDisplay::LoadedModel(UWorld& World,const FWorldVisual& Data,UStaticMesh& Asset)
+{
+    if (Asset.GetBounds().BoxExtent.GetMin()<=0. || Data.Size.GetMin()<=0.) return nullptr;
+    return Models(World,&Asset,{&Data});
 }
 
 bool ObjectDisplay::Build(UWorld& World,UMaterialInterface* Material,TArray<TWeakObjectPtr<AActor>>& Actors)
@@ -98,12 +126,17 @@ bool ObjectDisplay::Build(UWorld& World,UMaterialInterface* Material,TArray<TWea
             continue;
         }
         auto* Actor=Panel(World,Data,Material);
-        Actor->InstanceIds.Add(Data.Id);
+        if (!Actor) return false;
         Actors.Add(Actor);
     }
     for (const auto& Group : Groups)
     {
-        if (auto* Actor=Models(World,Group.Key,Group.Value)) Actors.Add(Actor);
+        UStaticMesh* Mesh;
+        {
+            RIDGE_PHASE(Mesh);
+            Mesh=LoadObject<UStaticMesh>(nullptr,*Group.Key);
+        }
+        if (auto* Actor=Models(World,Mesh,Group.Value)) Actors.Add(Actor);
         else return false;
     }
     return true;
@@ -128,7 +161,7 @@ int32 ObjectDisplay::Count(const TArray<TWeakObjectPtr<AActor>>& Actors)
 
 void ObjectDisplay::DrawContacts(UWorld& World)
 {
-    for (const auto& Body : FRideWorld::Get().Contacts.Bodies)
+    for (const auto& Body : FRideWorld::Get().Contacts.ForQuery().Bodies)
     {
         const FColor Tint=Body.Role==EContactRole::Solid ? FColor::Red :
             Body.Role==EContactRole::Support ? FColor::Cyan : FColor::Green;

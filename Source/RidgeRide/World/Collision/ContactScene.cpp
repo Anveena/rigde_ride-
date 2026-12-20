@@ -1,4 +1,5 @@
 #include "ContactScene.h"
+#include "Framework/RideStreaming.h"
 #include "QueryGeometry.h"
 #include "Debug/RideBaseline.h"
 #include <atomic>
@@ -126,6 +127,7 @@ bool FContactScene::AddBody(FContactBody&& V,int64* Remaining)
 
 void FContactScene::Candidates(const FBox& Region,EContactRole Role,TArray<int32,TInlineAllocator<16>>& Out) const
 {
+    FRideStreaming::Require(Region);
     const FIntPoint Min=Cell(Region.Min), Max=Cell(Region.Max);
     for (int32 X=Min.X;X<=Max.X;++X)
     for (int32 Y=Min.Y;Y<=Max.Y;++Y)

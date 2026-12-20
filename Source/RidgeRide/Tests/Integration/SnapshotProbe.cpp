@@ -5,6 +5,7 @@
 #include "Launch/RidgeLaunch.h"
 #include "Framework/RideClock.h"
 #include "Framework/RideSnapshot.h"
+#include "Framework/WorldTravel.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -20,6 +21,8 @@ namespace
     struct FSnapshotDiagnostic
     {
         FRideSnapshot Snapshot;
+        FString Dependencies;
+        uint64 Epoch=0;
         FString Folder = FPaths::ProjectSavedDir() / TEXT("Reports/Tests/Snapshot");
         double Origin = 0.;
         bool Interrupted = false;
@@ -36,7 +39,8 @@ namespace
             if ((Bikes.Num() != 1 && Bikes.Num() != 2) || !IFileManager::Get().MakeDirectory(*Folder, true)) return false;
             Origin = FPlatformTime::ToSeconds64(StartCycles);
             Interrupted = FParse::Param(FCommandLine::Get(), TEXT("forcelogflush"));
-            FString Dependencies=FRidgeLaunch::Get().ReplaySession;
+            Epoch=FRideTravel::WorldId();
+            Dependencies=FRidgeLaunch::Get().ReplaySession;
             FString Starts = TEXT("seat,origin\n");
             for (int32 Seat = 0; Seat < Bikes.Num(); ++Seat)
             {
@@ -117,6 +121,20 @@ void FSnapshotProbe::Start(TArrayView<FBikeSimulation*> Bikes, FRideClock& Clock
         !IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir() / TEXT("Temp/SnapshotProbe.enable")))) return;
     Diagnostic = MakeUnique<FSnapshotDiagnostic>();
     if (!Diagnostic->Begin(Bikes, Clock, StartCycles)) StopSnapshotProbe();
+}
+
+void FSnapshotProbe::RegionPublished()
+{
+    // Rebuild local slot tables between steps. Never carry them across travel
+    // or reuse an old digest for a different set of resident contact facts.
+    if (!Diagnostic) return;
+    if (Diagnostic->Epoch!=FRideTravel::WorldId())
+    {
+        Diagnostic->Snapshot.Error=TEXT("expired diagnostic world");
+        StopSnapshotProbe();
+        return;
+    }
+    if (!Diagnostic->Snapshot.Bind(17001,17002,Diagnostic->Dependencies)) StopSnapshotProbe();
 }
 
 TArray<FRideInteraction>* FSnapshotProbe::BeginStep()

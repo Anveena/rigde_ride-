@@ -48,6 +48,7 @@ public:
     bool IsThreatened(const ARidgeBike* Target) const;
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FWorldCycle;
+    friend class FStreamCycle;
     TSharedPtr<struct FTravelSample> TravelSample;
     bool bMeasureRideSteps = false;
     uint64 MeasuredCycles = 0;
@@ -87,5 +88,9 @@ private:
     void ClearPracticeActors();
     void SpawnPracticePartners(int32 Count);
     void PlacePracticeRiders(const RidePractice::FLayout& Drill);
-    void AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bikes);
+    TSharedPtr<class FRideStreaming> Streaming;
+    TArray<FBikeSimulation::FStepJournal> Journals;
+    TArray<FVector> InitialPositions;
+    void StartReadyRide();
+    bool AdvanceRiders(TArrayView<FBikeSimulation*> Bikes);
 };

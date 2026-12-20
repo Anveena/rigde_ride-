@@ -36,7 +36,7 @@ public:
     const RideCamera::FTrailView& GetTrailView() const { return TrailView; }
     double GetLookDistance() const { return LookDistance; }
     FVector2D GetLookOffset() const { return LookOffset; }
-    void AdvanceSimulation(double Time);
+    void AdvanceSimulation(double Time,bool DeferReview=false);
     void RestartSimulation(double Time, const FRideStart& Options);
     void SetLoadoutNames(FString Rider, FString Bike, FString Snow, ERideRig SnowRig);
     const FString& GetSelectedRiderName() const { return SelectedRiderName; }

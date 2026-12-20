@@ -3,6 +3,7 @@
 #include "RuntimeMessages.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/Crc.h"
+#include "Misc/ScopeLock.h"
 #include "Algo/Sort.h"
 
 THIRD_PARTY_INCLUDES_START
@@ -41,6 +42,23 @@ namespace WorldMessages
         return int64(FMath::Min(Memory.AvailablePhysical,Memory.AvailableVirtual)/2);
     }
 
+    struct FDecodedPage
+    {
+        google::protobuf::Arena Arena;
+        Spatial::Page* const Message=google::protobuf::Arena::Create<Spatial::Page>(&Arena);
+        int64 Bytes() const { return sizeof(FDecodedPage)+Arena.SpaceAllocated(); }
+    };
+
+    int64 FPageLease::OverlapBytes(const FPageLease& Other,const FPageLease* Exclude) const
+    {
+        int64 Total=0;
+        for (const auto& Pair : Pages)
+            if (const auto* Page=Other.Pages.Find(Pair.Key); Page && *Page==Pair.Value &&
+                (!Exclude || Exclude->Pages.FindRef(Pair.Key)!=Pair.Value))
+                Total+=Pair.Value->Bytes();
+        return Total;
+    }
+
     struct FSpatialStore::FDirectory
     {
         struct FNode { FBox Bounds; int32 Left,Right,Page; };
@@ -51,6 +69,21 @@ namespace WorldMessages
         TMap<FString,int32> Shapes;
         TArray<int32> Labels;
         TArray<FNode> Nodes;
+        mutable FCriticalSection CacheMutex,PageMutex[32];
+        mutable TMap<int32,TWeakPtr<const FDecodedPage>> Cache;
+
+        void Prune() const
+        {
+            FScopeLock Guard(&CacheMutex);
+            const int32 Before=Cache.Num();
+            for (auto It=Cache.CreateIterator();It;++It)
+                if (!It.Value().IsValid()) It.RemoveCurrent();
+            if (Before/2>Cache.Num()+32)
+            {
+                Cache.Compact();
+                Cache.Shrink();
+            }
+        }
 
         // Hierarchy over actual coverage, including overhang outside the owner's cell.
         int32 Build(TArrayView<FLeaf> Leaves)
@@ -156,6 +189,56 @@ namespace WorldMessages
             return Page.ParseFromArray(Raw.GetData(),Raw.Num()) && Page.major()==1 &&
                 Page.has_ordinal() && Page.ordinal()==uint32(I);
         }
+
+        // One physical read per live page even when two workers overlap.
+        // The cache is per immutable world directory, never shared by filename.
+        TSharedPtr<const FDecodedPage> Acquire(IFileHandle& File,int32 I,TArray<FPageRead>& Reads,
+                                               int64& Budget,FString& Error,FPageLease* Lease) const
+        {
+            auto ReadPage=[&]() -> TSharedPtr<const FDecodedPage>
+            {
+                auto Buffer=MakeShared<FDecodedPage>();
+                if (!Fetch(File,I,*Buffer->Message,Reads,Budget,Error)) return {};
+                return Buffer;
+            };
+            if (!Lease) return ReadPage();
+            // Keep unrelated reads concurrent, including a high-priority load
+            // overtaking decoration. Hold a stripe across the check and fetch.
+            FScopeLock PageGuard(&PageMutex[I%UE_ARRAY_COUNT(PageMutex)]);
+            if (Lease->Stopped()) { Error=TEXT("cancelled before page read"); return {}; }
+            if (const auto* Existing=Lease->Pages.Find(I)) return *Existing;
+            TSharedPtr<const FDecodedPage> Page;
+            {
+                FScopeLock Guard(&CacheMutex);
+                if (const auto* Slot=Cache.Find(I)) Page=Slot->Pin();
+            }
+            if (Page)
+            {
+                ++Lease->SharedHits;
+                // The temporary placement arrays still need a limit on hits
+                // even if every page was already resident.
+                const auto& Block=Index.pages(I).block();
+                Budget-=int64(Block.count())*512;
+                if (Budget<0) { Error=TEXT("partition cached item budget"); return {}; }
+            }
+            else
+            {
+                Page=ReadPage();
+                if (!Page) return {};
+                FScopeLock Guard(&CacheMutex);
+                Cache.Add(I,Page);
+            }
+            const int64 Bytes=Page->Bytes();
+            if (Bytes>Lease->Remaining)
+            {
+                Error=FString::Printf(TEXT("%s page %d resident budget"),*Path,I);
+                return {};
+            }
+            Lease->Remaining-=Bytes;
+            Lease->SharedBytes+=Bytes;
+            Lease->Pages.Add(I,Page);
+            return Page;
+        }
     };
 
     TSharedPtr<const FSpatialStore> FSpatialStore::Open(const FString& Folder,const FString& Scene,
@@ -241,9 +324,10 @@ namespace WorldMessages
         return true;
     }
 
-    bool FSpatialStore::Read(TConstArrayView<FBox> Boxes,FRegion& Out,FString& Error,int32 Layer) const
+    bool FSpatialStore::Read(TConstArrayView<FBox> Boxes,FRegion& Out,FString& Error,int32 Layer,FPageLease* Lease) const
     {
         Out=FRegion{};
+        if (Lease) Data->Prune();
         Error=TEXT("partition query bounds/layer");
         if (Layer<0 || Layer>Spatial::AUDIO) return false;
         TSet<int32> Requested;
@@ -262,13 +346,14 @@ namespace WorldMessages
         if (!File) return false;
         TMap<FString,TSharedPtr<const Spatial::Shape>> Loaded;
         TArray<FSpatialHit> Hits;
-        int64 Budget=SpatialBudget();
+        int64 Budget=Lease ? FMath::Min(SpatialBudget(),Lease->Remaining) : SpatialBudget();
         for (int32 I : Requested)
         {
             const auto& Ref=Data->Index.pages(I);
-            Spatial::Page Page;
-            if (!Data->Fetch(*File,I,Page,Out.Reads,Budget,Error) ||
-                Page.labels_size() || Page.has_shape() || Page.items_size()!=int32(Ref.block().count())) return false;
+            const auto Buffer=Data->Acquire(*File,I,Out.Reads,Budget,Error,Lease);
+            if (!Buffer) return false;
+            const auto& Page=*Buffer->Message;
+            if (Page.labels_size() || Page.has_shape() || Page.items_size()!=int32(Ref.block().count())) return false;
             FVector Origin;
             FBox Coverage;
             Triple(Ref.origin_cm(),Origin);
@@ -299,15 +384,17 @@ namespace WorldMessages
                 if (!Shape)
                 {
                     const int32 J=Data->Shapes.FindChecked(Name);
-                    Spatial::Page Shared;
-                    if (!Data->Fetch(*File,J,Shared,Out.Reads,Budget,Error) || Shared.labels_size() || Shared.items_size() ||
+                    const auto Definition=Data->Acquire(*File,J,Out.Reads,Budget,Error,Lease);
+                    if (!Definition) return false;
+                    const auto& Shared=*Definition->Message;
+                    if (Shared.labels_size() || Shared.items_size() ||
                         Shared.shape().id()!=Item.definition_id() || !ValidateShape(Shared.shape())) return false;
                     if (!Data->Materials.Contains(FName(Shared.shape().part().material_id().c_str(),FNAME_Find)))
                     {
                         Error+=TEXT(" material_id");
                         return false;
                     }
-                    Shape=MakeShareable(Shared.release_shape());
+                    Shape=TSharedPtr<const Spatial::Shape>(Definition,&Shared.shape());
                 }
                 if (Shape->layer()!=Ref.layer()) return false;
                 auto& Hit=Hits.Add_GetRef({Item.stable_id(),Shape->part().stable_id(),Position,Item.yaw_deg(),Shape,{},Box});
@@ -336,7 +423,7 @@ namespace WorldMessages
     }
 
     bool FSpatialStore::Names(TConstArrayView<uint64> Ids,TMap<uint64,FString>& Out,
-                              TArray<FPageRead>& Reads,FString& Error) const
+                              TArray<FPageRead>& Reads,FString& Error,FPageLease* Lease) const
     {
         Out.Reset();
         if (Ids.IsEmpty()) { Error.Reset(); return true; }
@@ -356,13 +443,15 @@ namespace WorldMessages
         }
         TUniquePtr<IFileHandle> File(IPlatformFile::GetPlatformPhysical().OpenReadNoBuffering(*Data->Path));
         if (!File) return false;
-        int64 Budget=SpatialBudget();
+        int64 Budget=Lease ? FMath::Min(SpatialBudget(),Lease->Remaining) : SpatialBudget();
         TMap<uint64,FString> Cache;
         for (int32 I : Requested)
         {
-            Spatial::Page Page;
             const auto& Ref=Data->Index.pages(I);
-            if (!Data->Fetch(*File,I,Page,Reads,Budget,Error) || Page.items_size() || Page.has_shape() ||
+            const auto Buffer=Data->Acquire(*File,I,Reads,Budget,Error,Lease);
+            if (!Buffer) return false;
+            const auto& Page=*Buffer->Message;
+            if (Page.items_size() || Page.has_shape() ||
                 Page.labels_size()!=int32(Ref.block().count()) || Page.labels(0).stable_id()!=Ref.first_id()) return false;
             uint64 Last=0;
             for (const auto& Label : Page.labels())

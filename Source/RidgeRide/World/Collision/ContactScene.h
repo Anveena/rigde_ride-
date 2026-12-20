@@ -45,6 +45,7 @@ struct FContactBody : FContactMesh
 {
     uint64 Id=0, PartId=0; // Stable contact key is the pair, never the body array index.
     EContactRole Role{};
+    uint8 Layer=5; // Object for legacy eager assembly.
     int32 Material=0;
     TArray<FSupportFace> UpwardFaces;
     bool Before(const FContactBody& Other) const
@@ -95,6 +96,22 @@ struct FContactScene
     // The production loader shares one byte allowance with templates and expanded geometry.
     bool AddBody(FContactBody&& Body,int64* Remaining=nullptr);
     const TCHAR* IndexError=TEXT("");
+    int64 AllocatedBytes() const
+    {
+        int64 Total=Materials.GetAllocatedSize()+Trails.GetAllocatedSize()+Bodies.GetAllocatedSize()+
+            Instances.GetAllocatedSize()+Labels.GetAllocatedSize()+PartNames.GetAllocatedSize()+Cells.GetAllocatedSize();
+        for (const auto& Name : PartNames) Total+=Name.Value.GetAllocatedSize();
+        for (const auto& Body : Bodies)
+            Total+=Body.Points.GetAllocatedSize()+Body.Indices.GetAllocatedSize()+Body.UpwardFaces.GetAllocatedSize();
+        for (const auto& Pair : Cells)
+        {
+            const auto& Cell=Pair.Value;
+            Total+=Cell.Supports.GetAllocatedSize()+Cell.Solids.GetAllocatedSize()+
+                Cell.Volumes.GetAllocatedSize()+Cell.Tiles.GetAllocatedSize();
+            for (const auto& Tile : Cell.Tiles) Total+=Tile.GetAllocatedSize();
+        }
+        return Total;
+    }
     int32 VolumeCapacity() const { return FMath::Min(MaxVolumesPerCell,512); }
     // Local handles never cross a save boundary. Republish the immutable scene
     // by assignment, even if the next world occupies exactly the same address.
@@ -110,11 +127,14 @@ struct FContactScene
     // Scoped synchronous solver fixture. Does not change the installed world.
     static inline thread_local const FContactScene* Probe=nullptr;
 #endif
+    // Game-thread binding only. Workers receive the immutable material tables.
+    mutable TSharedPtr<const FContactScene> Published;
     const FContactScene& ForQuery() const
     {
 #if WITH_DEV_AUTOMATION_TESTS
         if (Probe) return *Probe;
 #endif
+        if (Published) return *Published;
         return *this;
     }
     struct FSupportCursor

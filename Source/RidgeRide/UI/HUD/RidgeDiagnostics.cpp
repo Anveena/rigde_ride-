@@ -35,7 +35,7 @@ void ARidgeHUD::DrawDiagnostics(const ARidgeBike& Bike,const ARidgeGameMode& Mod
         Lines.Add(FString::Printf(TEXT("Axle gaps (cm)    front %.2f   rear %.2f    lean %.1f"),S.Support.FrontGap,S.Support.RearGap,S.Lean));
         Lines.Add(FString::Printf(TEXT("Impact %d    slope %.1f    load %.1f    fall cause %d"),int32(S.Impact.Kind),S.Impact.SlopeAngle,S.Impact.Load,int32(S.Recovery.Cause)));
         Lines.Add(Trace->LastImpact);
-        const auto& Scene=C.World.Contacts;
+        const auto& Scene=C.World.Contacts.ForQuery();
         if (!Scene.Bodies.IsEmpty())
         {
             const auto& Points=C.World.InspectionPoints;

@@ -15,13 +15,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/MemoryMisc.h"
 
-#if PLATFORM_WINDOWS
-#include "Windows/AllowWindowsPlatformTypes.h"
-THIRD_PARTY_INCLUDES_START
-#include <dxgi1_4.h>
-THIRD_PARTY_INCLUDES_END
-#include "Windows/HideWindowsPlatformTypes.h"
-#endif
+#include "Framework/RideVideoMemory.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRideTravel, Warning, All);
 
@@ -32,35 +26,7 @@ namespace
     constexpr uint64 SampleSteps=120;
     constexpr auto Encoding=FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM;
 
-    uint64 LocalVideoBytes()
-    {
-        uint64 Total=0;
-#if PLATFORM_WINDOWS
-        void* Lib=FPlatformProcess::GetDllHandle(TEXT("dxgi.dll"));
-        if (!Lib) return 0;
-        auto Create=reinterpret_cast<decltype(&CreateDXGIFactory1)>(FPlatformProcess::GetDllExport(Lib,TEXT("CreateDXGIFactory1")));
-        IDXGIFactory1* Factory=nullptr;
-        if (Create && SUCCEEDED(Create(IID_PPV_ARGS(&Factory))))
-        {
-            IDXGIAdapter1* Adapter=nullptr;
-            for (UINT Index=0;Factory->EnumAdapters1(Index,&Adapter)==S_OK;++Index)
-            {
-                IDXGIAdapter3* Stats=nullptr;
-                if (SUCCEEDED(Adapter->QueryInterface(IID_PPV_ARGS(&Stats))))
-                {
-                    DXGI_QUERY_VIDEO_MEMORY_INFO Info{};
-                    if (SUCCEEDED(Stats->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&Info)))
-                        Total+=Info.CurrentUsage;
-                    Stats->Release();
-                }
-                Adapter->Release();
-            }
-            Factory->Release();
-        }
-        FPlatformProcess::FreeDllHandle(Lib);
-#endif
-        return Total;
-    }
+
 }
 
 TSharedPtr<FTravelSample> FTravelSample::Start(URidgeViewport* View,TArrayView<FBikeSimulation*> Bikes,uint64 Origin)
@@ -224,7 +190,8 @@ class FWorldCycle final : public IAutomationLatentCommand
         FGenericMemoryStats Heap;
         GMalloc->GetAllocatorStats(Heap);
         const auto Memory=FPlatformMemory::GetStats();
-        const uint64 Gpu=LocalVideoBytes();
+        uint64 Budget;
+        const uint64 Gpu=RideVideoMemory(Budget);
         // UE sparse maps count their embedded bit arrays even before the
         // first insert. Keep the raw G15 number and measure a fresh empty pair.
         const int64 EmptyBytes=decltype(C.Instances){}.GetAllocatedSize()+decltype(C.PartNames){}.GetAllocatedSize();

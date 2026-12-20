@@ -12,6 +12,8 @@ public:
     void Start(double Now)
     {
         bRunning = true;
+        Waiting = false;
+        WaitStart = WaitEnd = -1.;
         Origin = SimAnchor = WallAnchor = Now;
         Rate = 1.;
         Index = 0;
@@ -26,8 +28,34 @@ public:
 
     double InputTime(double Now) const
     {
+        // Preserve delayed device timestamps from the last blocked interval.
+        if (Waiting || (WaitStart >= 0. && Now >= WaitStart && Now <= WaitEnd)) return WaitLogical;
         if (SimAnchor == WallAnchor && Rate == 1.) return Now;
         return SimAnchor + (Now - WallAnchor) * Rate;
+    }
+
+    double NextStepTime() const { return Origin + (Index+1)*StepSeconds; }
+    bool Blocked() const { return Waiting; }
+
+    // One step was already due when the stall was detected. Keep that step
+    // pending, freeze the view on the last commit and discard wall-time debt.
+    // The separate initial barrier has no due step yet.
+    void Block(double Now, bool Initial=false)
+    {
+        if (Waiting) return;
+        Waiting=true;
+        WaitStart=Now;
+        WaitLogical=Initial ? Origin : NextStepTime();
+        PresentationAlpha=1.;
+    }
+
+    void Resume(double Now)
+    {
+        if (!Waiting) return;
+        Waiting=false;
+        SimAnchor=WaitLogical;
+        WaitEnd=WallAnchor=Now;
+        PresentationAlpha=Rate==0. ? 1. : 0.;
     }
 
     void TogglePause(double Now) { ChangeRate(Now, Rate == 0. ? 1. : 0.); }
@@ -42,6 +70,7 @@ public:
 
     uint64 BeginFrame(double Now)
     {
+        if (Waiting) return Index+1;
         constexpr uint64 MaxStepsPerFrame = 120;
         const double Target = (InputTime(Now) - Origin) / StepSeconds;
         const uint64 Last = FMath::Min(static_cast<uint64>(FMath::Max(0., Target)), Index + MaxStepsPerFrame);
@@ -60,6 +89,8 @@ private:
         Rate = NewRate;
     }
 
+    bool Waiting=false;
+    double WaitStart=-1., WaitEnd=-1., WaitLogical=0.;
     bool bRunning = false;
     double StepSeconds;
     double Origin = 0.;

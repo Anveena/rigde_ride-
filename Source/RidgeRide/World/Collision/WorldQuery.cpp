@@ -2,6 +2,7 @@
 #include "QueryGeometry.h"
 #include "QueryObstacles.h"
 #include "Framework/WorldTravel.h"
+#include "Framework/RideStreaming.h"
 #include "World/Protocol/SpatialStore.h"
 #include "World/Terrain/MountainData.h"
 #include "World/Terrain/QueryTerrain.h"
@@ -141,7 +142,7 @@ namespace RideQuery
                 auto Visit=[&](const FContactBody& Body)
                 {
                     const auto& M=Scene.Materials[Body.Material];
-                    Mesh({Body.Id,Body.PartId,INDEX_NONE,M.Name,ELayer::Object,Uses(Body.Role)},
+                    Mesh({Body.Id,Body.PartId,INDEX_NONE,M.Name,ELayer(Body.Layer),Uses(Body.Role)},
                         Body.Bounds,Body.Indices.Num()/3,[&](int32 Index){return Body.Points[Body.Indices[Index]];});
                 };
                 const FVector Span=R.Box.GetSize();
@@ -275,13 +276,22 @@ namespace RideQuery
             const auto& Scene=W.Contacts.ForQuery();
             FCollector Collect{R,Result,Whole};
             const auto& Store=W.Partition;
-            if (Store && !Collect.Pages(*Store))
+            bool Offline=false;
+#if WITH_DEV_AUTOMATION_TESTS
+            Offline=Q.Offline;
+#endif
+            if (Store && !Offline && !FRideStreaming::Covers(R.Box))
+            {
+                FRideStreaming::Require(R.Box);
+                return Result;
+            }
+            if (Store && Offline && !Collect.Pages(*Store))
             {
                 Result.Hits.Reset();
                 return Result;
             }
             const int32 PageHits=Result.Hits.Num();
-            Collect.Eager(Scene);
+            if (!Store || !Offline) Collect.Eager(Scene);
             Collect.Terrain(W,MountainMap::Data());
             Collect.Legacy(MountainMap::Data());
 

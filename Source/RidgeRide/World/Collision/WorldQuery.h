@@ -36,7 +36,7 @@ namespace RideQuery
         uint64 World=0;
         static FQuery Current();
 #if WITH_DEV_AUTOMATION_TESTS
-        bool Exhaustive=false, Missing=false;
+        bool Exhaustive=false, Missing=false, Offline=false;
 #endif
         FResult Support(FVector P,double Reach=36.,double Drop=10000.) const;
         FResult Sweep(FVector Start,FVector End,FVector Axis,double Radius,EUse Use) const;

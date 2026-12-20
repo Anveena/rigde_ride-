@@ -18,6 +18,10 @@ def exercise(package, report):
     def run(pkg, scene, seats, tests, label):
         names = ["RidgeRide.Spatial." + name for name in tests]
         options = f"--scene {scene} --quick_start {seats} --mode free".split()
+        if label=="Missing":
+            # A live rider needs an empty column while every page is locked.
+            # The offline probe still queries the original bridge and empty point.
+            options += ["--spawn_xyz", "250,-40,0"]
         log = base.run(pkg, report/label, options + [
             "-ExecCmds=Automation RunTests " + "+".join(names) + ";Quit",
             "-TestExit=Automation Test Queue Empty"])

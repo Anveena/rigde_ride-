@@ -11,6 +11,7 @@ struct FRideInteraction;
 struct FSnapshotProbe
 {
     static void Start(TArrayView<FBikeSimulation*> Bikes, FRideClock& Clock, uint64 StartCycles);
+    static void RegionPublished();
     static TArray<FRideInteraction>* BeginStep();
     static void Step(TArrayView<FBikeSimulation*> Bikes, FRideClock& Clock);
 };

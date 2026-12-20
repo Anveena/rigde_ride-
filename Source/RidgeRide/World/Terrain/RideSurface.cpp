@@ -1,4 +1,5 @@
 #include "RideSurface.h"
+#include "Framework/RideStreaming.h"
 #include "World/Collision/WorldQuery.h"
 #include "Debug/RideBaseline.h"
 #include "World/Terrain/GradeProfile.h"
@@ -146,6 +147,7 @@ namespace RideSurface
         if (Probe) return Probe->Ground(P.X,P.Y);
 #endif
         const double Ceiling=P.Z+ReachCm;
+        FRideStreaming::Require(FBox(P,P));
         FSurface Result=BaseSupport(FVector(P.X,P.Y,Ceiling));
         const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
         if (Scene.Bodies.IsEmpty()) return Result;
