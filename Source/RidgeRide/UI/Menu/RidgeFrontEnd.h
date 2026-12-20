@@ -16,6 +16,7 @@ enum class ERidgeSelectionStage : uint8
 };
 
 struct FRidgeChoice;
+struct FRidgeItem;
 
 struct FRidgeSelection
 {
@@ -29,11 +30,13 @@ struct FRidgeSelection
 
     int32 CardFocus = INDEX_NONE;
 
+    void ResetToDefaults();
     int32 Count() const;
     int32 Index() const;
     void SetIndex(int32 NewIndex);
     FRidgeChoice CurrentChoice() const;
     int32 CardSlot() const;
+    const FRidgeItem& EquipmentItem() const;
     FRidgeChoice EquipmentChoice() const;
     static int32 BikeCount();
     void AdjustBike(int32 Step);
@@ -60,6 +63,8 @@ struct FRidgeChoice
     double CoastRate = .12;
     bool bDisplayOnly = false;
     FRidgeRating Stats;
+
+    static FRidgeChoice FromItem(const FRidgeItem& Item, FString Specs);
 };
 
 FRidgeChoice GetBikeChoice(int32 Index);

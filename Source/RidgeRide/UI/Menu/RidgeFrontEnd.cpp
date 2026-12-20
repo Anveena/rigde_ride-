@@ -36,17 +36,6 @@ namespace
     }
 }
 
-FRidgeChoice GetRidgeChoice(bool bRider, int32 Index)
-{
-    if (bRider)
-    {
-        return Index == 0
-            ? FRidgeChoice{TEXT("Loïc Bruni"), FString(), TEXT("/Game/RidgeRide/UI/Selection/Turntables/Rider01Turntable.Rider01Turntable"), TEXT("Rider01"), .12, false, {82, {7, .80, 7, -11, 78, .56}}}
-            : FRidgeChoice{TEXT("尽墨for车"), FString(), TEXT("/Game/RidgeRide/UI/Selection/Turntables/Rider11Turntable.Rider11Turntable"), TEXT("Rider11"), .15, false, {100, {10, 1., 10, -20, 300, 1.}}};
-    }
-    return GetBikeChoice(Index);
-}
-
 void SRidgeFrontEnd::Construct(const FArguments& Args, URidgeViewport* InViewport)
 {
     Viewport = InViewport;

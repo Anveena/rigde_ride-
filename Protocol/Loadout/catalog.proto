@@ -1,0 +1,64 @@
+syntax = "proto3";
+package ridge.loadout;
+
+// The repeated definition table is sorted by stable ID. Only presentation
+// order follows the browser. Neither index is an identity.
+message Catalog {
+  uint32 protocol = 1;
+  uint32 rules = 2;
+  Definitions definitions = 3;
+  Presentation presentation = 4;
+  string equipment = 5;
+  string appearance = 6;
+}
+
+message Definitions {
+  repeated Definition items = 1;
+  repeated Redirect redirects = 2;
+}
+message Redirect {
+  string old_id = 1;
+  string target = 2;
+}
+
+message Definition {
+  string id = 1;
+  string kind = 2;
+  bool shipping = 3;
+  bool is_default = 4;
+  bool display_only = 5;
+  // Bindings to existing proxy implementations. Never infer from a mesh.
+  string contact = 6;
+  string motion = 7;
+  string anchors = 8;
+  string actions = 9;
+  RiderProfile rider = 10;
+  reserved 11 to 15; // formal race equipment is outside v1
+}
+message RiderProfile {
+  double coast_rate = 1;
+  optional uint32 attack = 2;
+  optional uint32 defense = 3;
+  string signature = 4;
+}
+message Presentation {
+  repeated Display items = 1;
+}
+message Display {
+  string id = 1;
+  string name = 2;
+  string mesh = 3;
+  string idle = 4;
+  string idle_accent = 5;
+  string atlas = 6;
+  optional uint32 card_slot = 7;
+  string size = 8;
+  double wheelbase_mm = 9;
+  double length_mm = 10;
+  uint32 score = 11;
+  repeated double values = 12;
+  double saddle_y = 13;
+  double saddle_z = 14;
+  double boot_center = 15;
+  double boot_sole = 16;
+}

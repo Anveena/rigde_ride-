@@ -1,6 +1,7 @@
 #include "RidgeLaunch.h"
 #include "Debug/RideBaseline.h"
 #include "Debug/RideInputStream.h"
+#include "Loadout/RidgeCatalog.h"
 #include "Simulation/Common/RideUnits.h"
 #include "Misc/CommandLine.h"
 #include "RidgeScenes.h"
@@ -64,6 +65,7 @@ namespace
         const FString Variant = Take(TEXT("variant"));
         RidgeScenes::Resolve(Config, Line, Variant);
         if (!Config.Error.IsEmpty()) return Config;
+        if (!RidgeCatalog::Load(Config.Error)) return Config;
         ReadMode();
         ReadStart();
         ReadLoadout();
@@ -181,18 +183,45 @@ namespace
         if (Args.Contains(TEXT("vehicle")))
         {
             const FString Type = Take(TEXT("vehicle"));
-            FString Id;
-            if (Type == TEXT("bike")) Id = TEXT("Bike01");
-            else if (Type == TEXT("snowboard")) Id = TEXT("Snowboard01");
-            else if (Type == TEXT("ski")) Id = TEXT("Ski01");
-            else Config.Error = TEXT("Invalid --vehicle");
+            ERidgeKind Kind;
+            if (Type == TEXT("bike")) Kind = ERidgeKind::Bike;
+            else if (Type == TEXT("snowboard")) Kind = ERidgeKind::Board;
+            else if (Type == TEXT("ski")) Kind = ERidgeKind::Skis;
+            else
+            {
+                Config.Error = TEXT("Invalid --vehicle");
+                return;
+            }
             if (!Config.Quick) Config.Error = TEXT("--vehicle requires quick start");
             // A per-seat choice takes precedence over the session default.
             for (int32 Seat = 0; Seat < Config.Quick; ++Seat)
             {
-                if (Config.Vehicle[Seat].IsEmpty()) Config.Vehicle[Seat] = Id;
+                if (!Config.Vehicle[Seat].IsEmpty()) continue;
+                const int32 Index = RidgeCatalog::DefaultIndex(Kind);
+                if (Index == INDEX_NONE)
+                {
+                    Config.Error = TEXT("Unavailable --vehicle ") + Type;
+                    return;
+                }
+                Config.Vehicle[Seat] = RidgeCatalog::At(Kind, Index).Id;
             }
         }
+        // Canonical IDs must be visible to input preflight and diagnostics, before any seats exist.
+        auto Resolve = [this](FString& Id, bool bRider)
+        {
+            if (Id.IsEmpty()) return true;
+            const auto* Item = RidgeCatalog::Find(Id);
+            if (!Item || (Item->Kind == ERidgeKind::Rider) != bRider || Item->bDisplayOnly)
+            {
+                Config.Error = TEXT("Unavailable loadout ID ") + Id;
+                if (Item && Item->bDisplayOnly) Config.Error += TEXT(" (display only, no ride capability)");
+                return false;
+            }
+            Id = Item->Id;
+            return true;
+        };
+        for (int32 Seat = 0; Seat < Config.Quick; ++Seat)
+            if (!Resolve(Config.Rider[Seat], true) || !Resolve(Config.Vehicle[Seat], false)) return;
     }
 
     void FLaunchParser::ValidateSession()

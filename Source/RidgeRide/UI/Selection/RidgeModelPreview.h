@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "UObject/StrongObjectPtr.h"
 
+struct FRidgeItem;
 class FPreviewScene;
 class UAnimSequence;
 class USceneCaptureComponent2D;
@@ -24,12 +25,12 @@ public:
     bool IsWaitingForMesh() const { return bWaitingForMesh; }
 
 private:
-    bool CreateScene(const FString& ModelId, bool bRider, bool bRoom);
+    bool CreateScene(const FRidgeItem& Item, bool bRoom);
     TUniquePtr<FPreviewScene> Scene;
     USceneCaptureComponent2D* Capture = nullptr;
     USkeletalMeshComponent* Skeletal = nullptr;
     UStaticMeshComponent* Static = nullptr;
-    bool BuildRoom();
+    bool BuildRoom(const FRidgeItem& Item);
     bool bCheckedProxy = false;
     int32 PendingCaptures = 0;
     bool bWaitingForMesh = false;

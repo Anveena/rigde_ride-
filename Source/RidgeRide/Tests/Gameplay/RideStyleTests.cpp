@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "World/Terrain/RideSurface.h"
 #include "StyleInputTest.h"
+#include "Loadout/RidgeCatalog.h"
 #include "Vehicles/Bike/BikeMount.h"
 #include "Simulation/Bike/BikeInteractions.h"
 #include "Riders/Pose/SnowPose.h"
@@ -127,6 +128,20 @@ bool FRidgeAirTest::RunTest(const FString& Parameters)
                 && End.LastRestore>0. && End.Energy>Energy && End.CrashStep==0 && End.Style==0.);
             if (Moves[I].Code==31)
             {
+                for (int32 Slot = 0; Slot < RidgeCatalog::Count(ERidgeKind::Rider); ++Slot)
+                {
+                    const auto& Rider = RidgeCatalog::At(ERidgeKind::Rider, Slot);
+                    FBikeSimulation Test;
+                    Test.SetRiderProfile(Rider.CoastRate, Rider.bSpecial);
+                    Prepare(Test, Rig, I, false);
+                    Test.AdvanceTo(1., T);
+                    Test.AdvanceTo(1.49, T);
+                    const auto& PeakState = Test.GetState();
+                    TestTrue(*Rider.Id, PeakState.Meter == 0 && (Rider.bSpecial ?
+                        PeakState.Flip < -140. : PeakState.Flip > 140.));
+                    Test.AdvanceTo(2.4, T);
+                    TestTrue(*Rider.Id, Test.GetState().TrickScore == 1030 && !Test.GetState().CrashStep);
+                }
                 FBikeSimulation Ex;
                 Ex.SetRiderProfile(.15,true);
                 Prepare(Ex,Rig,I,false);

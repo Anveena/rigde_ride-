@@ -26,3 +26,40 @@ description: 验收 Ridge Ride 人车、人板能否实际装配和运动。用�
 ## 判定
 
 用[评审模板](assets/review.md)写入 `Saved/Reports/Assets/<资产ID>/<新批次>/review.md`。明确源模型、绑定、配装、动画、模拟或显示层的首个异常及复测动作。只有证据能区分责任时才指定改动层。向对应资产评审反馈经实测的需求，列出未验证范围和关键证据链接。
+
+## 人车板目录与装配
+
+DATA-05 在 PowerShell 7.5+、UE 5.9 Win64 Development 和[同一把根锁](../../../AGENTS.md#先锁再写交接后释放)下执行。先按[版本约定](../../../Docs/Engineering/Architecture/人车板目录与兼容性.md)核对范围。每次使用新的字母数字批次，旧包基线保留原样。基线可直接复用 Saved/Reports/Tests/Loadout/G23/MultiG2204。自行冻结时以旧版完整包为第一个参数运行 test_loadout_replay.py，省略 --reference。只用原消费步 CSV 跨构建比对。
+
+~~~powershell
+$env:UE_59_ROOT=(Get-ItemProperty 'HKCU:/Software/Epic Games/Unreal Engine/Builds').'5.9'
+$py="$env:UE_59_ROOT/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe"
+$pkg=Get-Content Saved/Packages/Win64/Unified/current.txt -First 1
+$id=Get-Date -Format yyyyMMddHHmmss
+$out="$PWD/Saved/Reports/Tests/Loadout/$id"
+$ref="$PWD/Saved/Reports/Tests/Loadout/G23/MultiG2204"
+$exp="$PWD/Saved/Packages/Win64/Experiments/$id"
+function Invoke-LoadoutCheck([string]$Tool,[string[]]$Arguments) {
+    & $py -I -B -X utf8 -u "Scripts/Validation/$Tool.py" @Arguments
+    if ($LASTEXITCODE) { throw "$Tool failed with $LASTEXITCODE" }
+}
+Invoke-LoadoutCheck check_loadout_branches @("$out/Scan")
+Invoke-LoadoutCheck test_loadout_variants @($pkg,"$out/Variants",$id)
+Invoke-LoadoutCheck test_loadout_update @($pkg,"$out/Updates",$id)
+Invoke-LoadoutCheck test_loadout_contract @($pkg,"$out/Contract",$id)
+Invoke-LoadoutCheck test_loadout_menu @($pkg,"$out/Menu",$id)
+Invoke-LoadoutCheck test_loadout_replay @($pkg,"$out/BaseReplay","--reference",$ref)
+Invoke-LoadoutCheck compare_loadouts @($pkg,"$exp-Redirect","$out/Compare/Redirect")
+$previous=$pkg
+foreach ($label in 'Add','Rename','Skin') {
+    Invoke-LoadoutCheck compare_loadouts @($previous,"$exp$label","$out/Compare/$label")
+    Invoke-LoadoutCheck test_loadout_replay @("$exp$label","$out/${label}Replay","--reference",$ref,"--extended")
+    $previous="$exp$label"
+}
+~~~
+
+- [新增样例](../../../Scripts/Validation/test_loadout_variants.py)为四类各克隆一条配置，复用已有资源与卡片，测试 ID 不依赖原有前缀。P02 自备样本时，将完整制作源复制到 Saved/Temp/Tests 下独立工作区，保留 Assets/Loadouts/Catalog.json 相对路径，按样例添加唯一 ID、清除默认标记、填入同类绑定。用统一入口的 -DataOnly -Loadouts -Workspace 工作区 -BasePackage 原始包 -Version 新版本发布。程序、地图与 Cook 容器必须逐字节不变。查看各版 inventory.json、Variants 下的源、差异和 versions.csv。改名倒序及八件只换外观均应仅改变 appearance。[对比器](../../../Scripts/Validation/compare_loadouts.py)可单独接收两包和新报告目录。
+- [更新](../../../Scripts/Validation/test_loadout_update.py)注入不兼容、缺安装资源和清单提交失败。检查 updates.csv、rollback.json。保留 Interrupted 未完成目录和 Redirect 重试包给[读取测试](../../../Scripts/Validation/test_loadout_contract.py)。检查 authoring.csv、runtime.csv、负例消息、日志和退出请求。坏包须在引擎日志中请求状态 2 退出且不得有建席或装配成功记录，不能只看外层启动器退出码，旧 ID 定向与原始包回退均应成功。
+- [代码扫描](../../../Scripts/Validation/check_loadout_branches.py)核对生产 C++ 字面值、路径、序号、型号解析、合法类别和改名样本。findings.csv 应只有表头，fixtures.csv 全部为 True。覆盖词法检查，间接调用仍需动态回放。
+- [选装](../../../Scripts/Validation/test_loadout_menu.py)核对单人、双人、卡片、车架拒绝、实际预览、分席发车、换装名称和招牌动作旋向。按 results.csv、game.log 与 Saved/Reports/Assets 截图逐项复核，持续加载或缺网格要保留原图并独立复测。[回放](../../../Scripts/Validation/test_loadout_replay.py)按 parity.csv 比较每组双席前 620 步、消费输入、事件和查询，检查互投命中、体力恢复、招牌动作、换装和重试。首差查 first.csv。复算时把包参数换成原始结果目录，另选新输出并加 --from-raw。保留每轮 run.json 的进程及后台采样。
+- 另跑[完整回归与输入](../ridge-playtest/SKILL.md#int-与-phy)、[协议与场地更新](../ridge-world-data/SKILL.md#工具链与互读)。仅数据包由完整基包轮转管理，禁止覆盖旧实验或改统一指针。

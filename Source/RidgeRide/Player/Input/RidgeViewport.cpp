@@ -1,5 +1,6 @@
 #include "RidgeViewport.h"
 #include "Launch/RidgeLaunch.h"
+#include "Loadout/RidgeCatalog.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -74,6 +75,12 @@ double URidgeViewport::InputTime(uint64 Timestamp) const
 void URidgeViewport::Init(FWorldContext& WorldContext, UGameInstance* OwningGameInstance, bool bCreateNewAudioDevice)
 {
     Super::Init(WorldContext, OwningGameInstance, bCreateNewAudioDevice);
+    // Avoid reading the runtime catalog from the viewport class default object.
+    const auto& Launch = FRidgeLaunch::Get();
+    if (Launch.Error.IsEmpty() && Launch.Options != TEXT("help"))
+    {
+        for (auto& Selection : Selections) Selection.ResetToDefaults();
+    }
     ConnectionHandle = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddUObject(
         this, &URidgeViewport::OnDeviceConnection);
 }
@@ -634,7 +641,7 @@ void URidgeViewport::UpdatePreview(int32 Seat)
     const bool bSelection = Page == ERidgeMenuPage::Selection;
     const FRidgeChoice Rider = GetRidgeChoice(true, Selection.Rider);
     const FRidgeChoice Equipment = bSelection ? Selection.EquipmentChoice() : Selection.HomeBike();
-    PreviewTextures[Seat * 2] = bSelection ? LoadObject<UTexture2D>(nullptr, *Rider.PreviewPath) : nullptr;
+    PreviewTextures[Seat * 2] = bSelection && !Rider.PreviewPath.IsEmpty() ? LoadObject<UTexture2D>(nullptr, *Rider.PreviewPath) : nullptr;
     PreviewTextures[Seat * 2 + 1] = Equipment.PreviewPath.IsEmpty() ? nullptr : LoadObject<UTexture2D>(nullptr, *Equipment.PreviewPath);
     auto& Preview = LivePreviews[Seat];
     if (bSelection && IsSeatConnected(Seat))
@@ -812,9 +819,10 @@ void URidgeViewport::AdvanceSelection(int32 Seat)
     }
     if (Selection.Stage == ERidgeSelectionStage::Rider)
     {
+        if (RidgeCatalog::At(ERidgeKind::Rider, Selection.Rider).bDisplayOnly) return;
         Selection.Stage = ERidgeSelectionStage::Bike;
     }
-    else if (Selection.EquipmentChoice().bDisplayOnly || !HasEquipmentPreview(Seat))
+    else if (Selection.EquipmentItem().bDisplayOnly || !HasEquipmentPreview(Seat))
     {
         return;
     }
@@ -872,35 +880,20 @@ void URidgeViewport::QuickStart()
     bDualRide=Launch.Quick==2;
     for (int32 Seat=0; Seat<Launch.Quick; ++Seat)
     {
-        auto& Choice=Selections[Seat];
-        Choice={};
-        auto Select=[&](ERidgeSelectionStage Stage, const FString& Id)
+        auto& Choice = Selections[Seat];
+        Choice.ResetToDefaults();
+        // Launch already checked the requested IDs, their categories and ride capabilities.
+        if (!Launch.Rider[Seat].IsEmpty())
+            Choice.Rider = RidgeCatalog::Index(*RidgeCatalog::Find(Launch.Rider[Seat]));
+        if (!Launch.Vehicle[Seat].IsEmpty())
         {
-            Choice.Stage=Stage;
-            if (Id.IsEmpty()) return true;
-            for (int32 Index=0; Index<Choice.Count(); ++Index)
-            {
-                Choice.SetIndex(Index);
-                const auto Model=Choice.CurrentChoice();
-                if (Model.ModelId==Id && !Model.bDisplayOnly) return true;
-            }
-            UE_LOG(LogTemp,Error,TEXT("Unavailable loadout ID %s"),*Id);
-            return false;
-        };
-        if (!Select(ERidgeSelectionStage::Rider,Launch.Rider[Seat]))
-        {
-            FPlatformMisc::RequestExitWithStatus(false,2);
-            return;
+            const auto& Item = *RidgeCatalog::Find(Launch.Vehicle[Seat]);
+            Choice.Rig = Item.Kind == ERidgeKind::Bike ? ERideRig::Bike :
+                Item.Kind == ERidgeKind::Board ? ERideRig::Board : ERideRig::Skis;
+            Choice.Stage = Choice.Rig == ERideRig::Bike ? ERidgeSelectionStage::Bike : ERidgeSelectionStage::Snow;
+            Choice.SetIndex(RidgeCatalog::Index(Item));
         }
-        const auto& Id=Launch.Vehicle[Seat];
-        if (Id.StartsWith(TEXT("Snowboard"))) Choice.Rig=ERideRig::Board;
-        if (Id.StartsWith(TEXT("Ski"))) Choice.Rig=ERideRig::Skis;
-        if (!Select(Choice.Rig==ERideRig::Bike ? ERidgeSelectionStage::Bike : ERidgeSelectionStage::Snow,Id))
-        {
-            FPlatformMisc::RequestExitWithStatus(false,2);
-            return;
-        }
-        Choice.Stage=ERidgeSelectionStage::Ready;
+        Choice.Stage = ERidgeSelectionStage::Ready;
     }
     ClaimKeyboard();
     StartRide(true);
@@ -952,13 +945,18 @@ void URidgeViewport::StartRide(bool Quick)
     {
         if (ARidgeBike* Bike = FindBike(Seat))
         {
-            const bool bEx = Selections[Seat].Rider == 1;
-            Bike->GetSimulation().SetRiderProfile(GetRidgeChoice(true,Selections[Seat].Rider).CoastRate,bEx);
-            Bike->SetCombatModifiers(bEx ? 300 : 70, bEx ? 300 : 78);
-            Bike->SetLoadoutNames(GetRidgeChoice(true, Selections[Seat].Rider).Name,
-                GetBikeChoice(Selections[Seat].Bike).Name,
-                Selections[Seat].Rig == ERideRig::Bike ? FString() : Selections[Seat].EquipmentChoice().Name,
-                Selections[Seat].Rig);
+            const auto& Selection = Selections[Seat];
+            const auto& Rider = RidgeCatalog::At(ERidgeKind::Rider, Selection.Rider);
+            const auto& Cycle = RidgeCatalog::At(ERidgeKind::Bike, Selection.Bike);
+            const auto& Equipment = Selection.EquipmentItem();
+            Bike->GetSimulation().SetRiderProfile(Rider.CoastRate, Rider.bSpecial);
+            Bike->SetCombatModifiers(Rider.Attack, Rider.Defense);
+            Bike->SetLoadoutNames(Rider.Name, Cycle.Name,
+                Selection.Rig == ERideRig::Bike ? FString() : Equipment.Name, Selection.Rig);
+            UE_LOG(LogTemp, Display, TEXT("RidgeLoadout seat=%d rider=%s bike=%s equipment=%s coast=%g special=%d attack=%d defense=%d"),
+                Seat + 1, *Rider.Id, *Cycle.Id, *Equipment.Id, Rider.CoastRate, int32(Rider.bSpecial), Rider.Attack, Rider.Defense);
+            UE_LOG(LogTemp, Display, TEXT("RidgeLoadoutNames seat=%d rider=\"%s\" bike=\"%s\" equipment=\"%s\""),
+                Seat + 1, *Rider.Name, *Cycle.Name, *Equipment.Name);
         }
         else if (Travel.State()==ERideTravel::Starting)
         {

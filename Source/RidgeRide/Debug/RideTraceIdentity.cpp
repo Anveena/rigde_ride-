@@ -6,6 +6,7 @@
 #include "HAL/FileManager.h"
 #include "Hash/Blake3.h"
 #include "Launch/RidgeLaunch.h"
+#include "Loadout/RidgeCatalog.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Player/Input/RidgeViewport.h"
@@ -81,6 +82,7 @@ FRideTraceIdentity FRideTraceIdentity::Get(const FBikeSimulation& Sim)
     };
     auto Position=[&](const FVector& V) { Add(V.X,V.Y,V.Z); };
     const auto& Launch=FRidgeLaunch::Get();
+    Label(RidgeCatalog::EquipmentVersion());
     Label(Launch.Scene);
     Label(Launch.Spawn);
     Add(Launch.Mode,Launch.StartGate,Mode->GetPracticeMode());

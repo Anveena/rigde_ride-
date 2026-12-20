@@ -201,9 +201,12 @@ def negative(pkg, workspace, report):
             if key in ("binary","pak"):
                 # A freshly modified binary can still be held open on Windows.
                 # Retry only the restoration, never the rejection or its assertions.
+                # Truncating a mapped executable can also return EINVAL on Windows.
+                restored = (bad/rel).with_suffix(".restore")
+                shutil.copyfile(pkg/rel, restored)
                 for attempt in range(31):
                     try:
-                        shutil.copyfile(pkg/rel,bad/rel)
+                        restored.replace(bad/rel)
                         break
                     except PermissionError as exc:
                         if attempt==30 or exc.winerror not in (5,32):

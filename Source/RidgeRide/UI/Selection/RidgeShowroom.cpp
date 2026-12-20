@@ -7,6 +7,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PreviewScene.h"
 #include "ProceduralMeshComponent.h"
+#include "Loadout/RidgeCatalog.h"
 
 namespace
 {
@@ -28,7 +29,7 @@ namespace
     }
 } // namespace
 
-bool FRidgeModelPreview::BuildRoom()
+bool FRidgeModelPreview::BuildRoom(const FRidgeItem& Item)
 {
     auto* Floor = LoadObject<UMaterialInterface>(
         nullptr, TEXT("/Game/RidgeRide/UI/Selection/Turntables/M_ShowroomSlate.M_ShowroomSlate"));
@@ -41,7 +42,7 @@ bool FRidgeModelPreview::BuildRoom()
     const FVector Facing = (Eye - Target - FramingOffset).GetSafeNormal2D();
     const FVector Center = FVector(FramingOffset.X, FramingOffset.Y, 0) + Facing * 90;
     // Bind the floor occlusion to the placed mesh. The frameset has no ground contact.
-    if (Static && !CurrentModel.EndsWith(TEXT("Bike14")))
+    if (Static && !Item.bDisplayOnly)
     {
         auto* Surface = UMaterialInstanceDynamic::Create(Floor, GetTransientPackage());
         const FBox Bounds = Static->GetStaticMesh()->GetBoundingBox();
@@ -49,13 +50,13 @@ bool FRidgeModelPreview::BuildRoom()
             Surface->SetVectorParameterValue(Parameter, FLinearColor(P.X * .01, P.Y * .01, 0));
         };
         const FTransform& Pose = Static->GetComponentTransform();
-        if (CurrentModel.Contains(TEXT("/Bike")))
+        if (Item.Kind == ERidgeKind::Bike)
         {
             // The tyre contact is one wheel radius in from the longitudinal mesh bounds.
             Contact(TEXT("ContactA"), Pose.TransformPosition(FVector(0, Bounds.Min.Y + 36., 0)));
             Contact(TEXT("ContactB"), Pose.TransformPosition(FVector(0, Bounds.Max.Y - 36., 0)));
         }
-        else if (CurrentModel.Contains(TEXT("/Snowboard")))
+        else if (Item.Kind == ERidgeKind::Board)
         {
             Contact(TEXT("ContactA"), Pose.TransformPosition(FVector(0, Bounds.Min.Y, 0)));
         }

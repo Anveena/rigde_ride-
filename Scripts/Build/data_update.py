@@ -1,4 +1,4 @@
-"""Offline compatibility gate and isolated publication for one registered profile scene."""
+"""Offline compatibility gate and isolated publication for a profile scene or the loadout catalog."""
 from copy import deepcopy
 from hashlib import file_digest, sha256
 import json
@@ -20,9 +20,11 @@ from environment import read_json, require
 generate.python_runtime()
 sys.path.insert(0, str(generate.GENERATED))
 from Build.data_contract_pb2 import DataContract
+import loadouts
 
 CONTRACT = "DataContract.pb"
 MAPS = "RidgeRide/Maps"
+LOADOUTS = "RidgeRide/Loadouts.pb"
 BINARY = "RidgeRide/Binaries/Win64/RidgeRide.exe"
 REBUILD = "full code rebuild required"
 COOK = "UE Cook required"
@@ -44,44 +46,85 @@ def fingerprint(files):
 def dependencies(engine):
     version = read_json(engine/"Build/Build.version")
     ue = ".".join(str(version[k+"Version"]) for k in ("Major", "Minor", "Patch"))
-    return DataContract(major=1, engine=ue, python_runtime=generate.PY_VERSION,
+    return DataContract(major=2, engine=ue, python_runtime=generate.PY_VERSION,
                         compiler=subprocess.check_output([generate.PROTOC, "--version"], text=True).strip(),
                         schema_sha256=fingerprint((ROOT/"Protocol").rglob("*.proto")),
                         source_sha256=fingerprint([ROOT/"RidgeRide.uproject", *(ROOT/"Source").rglob("*"),
                                                    *(ROOT/"Scripts/Build").glob("*.py"),
                                                    ROOT/"Scripts/Build/Build-Win64.ps1",
-                                                   ROOT/"Scripts/Protocol/generate.py"]),
+                                                   *(ROOT/"Scripts/Protocol").glob("*.py")]),
                         cook_settings_sha256=sha256(digest(engine/"Build/Build.version") +
                                                      fingerprint((ROOT/"Config").rglob("*.ini"))).digest(),
                         shared_sources_sha256=fingerprint([ROOT/"Config/RidgeScenes.json",
                                                             *(ROOT/"Assets/Physics").glob("*.json")]))
 
 
+def prepare(output):
+    payload = loadouts.compile_catalog(ROOT)
+    inventory = loadouts.inspect_catalog(payload)
+    with TemporaryDirectory(dir=output) as stage:
+        pending = Path(stage)/"Loadouts.pb"
+        pending.write_bytes(payload)
+        pending.replace(output/pending.name)
+    print(f"Prepared {len(inventory['items'])} loadouts, {len(payload)} bytes")
+
+
+def versions(info, inventory):
+    keys = ("protocol", "rules", "equipment", "appearance")
+    return dict(map=info["Files"][f"{MAPS}/{wire.CATALOG}"], **{k: inventory[k] for k in keys})
+
+
+def check_loadouts(package, contract):
+    inventory = loadouts.inspect_catalog((package/LOADOUTS).read_bytes())
+    check_assets(contract, inventory["resources"])
+    return inventory
+
+
+def complete(package, info, contract):
+    # Both the public launcher and the game require a committed manifest.
+    for rel, value in info["Files"].items():
+        require(digest(package/rel).hex().upper() == value.upper(), f"copy mismatch: {rel}")
+    inventory = check_loadouts(package, contract)
+    info["Versions"] = versions(info, inventory)
+    report = ROOT/"Saved/Reports/Tests/Loadout"/info["Version"]
+    report.mkdir(parents=True, exist_ok=True)
+    with (report/"inventory.json").open("x", encoding="utf8") as output:
+        json.dump(dict(inventory, versions=info["Versions"], changes=info.get("Changes", {})),
+                  output, allow_nan=False, ensure_ascii=False, indent=2)
+    pending = package/"BuildInfo.json.partial"
+    write_json(pending, info, True)
+    pending.rename(package/"BuildInfo.json")
+
+
 def record(engine, package):
-    info = read_json(package/"BuildInfo.json")
+    info = read_json(package/"BuildInfo.json.partial")
     contract = dependencies(engine)
     contract.base_version = info["Version"]
     require(contract.engine == info["Engine"], "engine mismatch")
     for name, value in info["Files"].items():
         contract.runtime_files[name] = bytes.fromhex(value)
     cooked = ROOT/"Saved/Cooked/Windows/RidgeRide/Content"
-    for asset in (cooked/"RidgeRide/Environment").rglob("*.uasset"):
-        rel = asset.relative_to(cooked)
-        key = "/Game/"+rel.with_suffix("").as_posix()
-        contract.cooked_packages[key] = digest(ROOT/"Content"/rel)
-    require(contract.cooked_packages, "no cooked environment assets")
+    # Include materials and textures as well as the meshes and atlases named by the catalog.
+    for folder in ("Environment", "Characters", "Vehicles", "UI"):
+        before = len(contract.cooked_packages)
+        for asset in (cooked/"RidgeRide"/folder).rglob("*.uasset"):
+            rel = asset.relative_to(cooked)
+            key = "/Game/"+rel.with_suffix("").as_posix()
+            contract.cooked_packages[key] = digest(ROOT/"Content"/rel)
+        require(len(contract.cooked_packages) > before, f"no cooked {folder} assets")
     for file in package.joinpath(MAPS).glob("*.visuals.pb"):
         views = wire.pb.VisualBindings.FromString(file.read_bytes())
-        check_assets(contract, (dict(mesh=v.mesh) for v in views.bindings if v.mesh))
+        check_assets(contract, (v.mesh for v in views.bindings if v.mesh))
     (package/CONTRACT).write_bytes(contract.SerializeToString(deterministic=True))
+    info["Files"][CONTRACT] = digest(package/CONTRACT).hex().upper()
+    complete(package, info, contract)
     print(f"Recorded {len(contract.cooked_packages)} cooked packages in {CONTRACT}")
 
 
-def check_assets(contract, visuals):
-    for visual in visuals:
-        if "mesh" in visual:
-            key = visual["mesh"].split(".")[0]
-            require(key in contract.cooked_packages, f"{COOK}: asset not installed: {key}")
+def check_assets(contract, references):
+    for ref in references:
+        key = ref.partition(".")[0]
+        require(key in contract.cooked_packages, f"{COOK}: asset not installed: {key}")
 
 
 def compatible(saved, current):
@@ -101,13 +144,14 @@ def verify_base(engine, package):
     saved = DataContract.FromString(path.read_bytes())
     compatible(saved, dependencies(engine))
     for key, expected in saved.cooked_packages.items():
-        require(re.fullmatch(r"/Game/RidgeRide/Environment/[a-zA-Z0-9_/]+", key), "Invalid Cook path")
+        require(re.fullmatch(r"/Game/RidgeRide/(Environment|Characters|Vehicles|UI)/[\w/•-]+", key),
+                f"Invalid Cook path: {key}")
         source = ROOT/"Content"/(key[6:]+".uasset")
         require(source.is_file() and digest(source)==expected, f"{COOK}: changed or missing asset: {key}")
     require(info["Version"] == saved.base_version and info["Engine"] == saved.engine and
             info["Configuration"] == "Development", "Expected an original full Development package")
     require(set(info["Files"]) == set(saved.runtime_files) | {CONTRACT}
-            and BINARY in saved.runtime_files and f"{MAPS}/{wire.CATALOG}" in saved.runtime_files,
+            and {BINARY, LOADOUTS, f"{MAPS}/{wire.CATALOG}"} <= set(saved.runtime_files),
             "Incomplete binary or Cook manifest")
     for name, sha in saved.runtime_files.items():
         file = (package/name).resolve()
@@ -117,6 +161,8 @@ def verify_base(engine, package):
     actual = {p.relative_to(package).as_posix() for p in (package/"RidgeRide/Content/Paks").glob("*") if p.is_file()}
     require(actual == {n for n in saved.runtime_files if n.startswith("RidgeRide/Content/Paks/")},
             f"{COOK}: package inventory changed")
+    require(info.get("Versions") == versions(info, check_loadouts(package, saved)),
+            f"{REBUILD}: incompatible catalog versions")
     return info, saved
 
 
@@ -143,8 +189,7 @@ def write_json(path, data, pretty=False):
                                allow_nan=False)+"\n", encoding="utf8")
 
 
-def update(engine, package, workspace, scene, version):
-    start = perf_counter()
+def destination(package, workspace, version):
     require(re.fullmatch(r"[\w][\w.-]*", version) and not version.endswith("."), "Invalid version")
     require(workspace.is_relative_to((ROOT/"Saved/Temp").resolve()) and workspace != ROOT/"Saved/Temp",
             "Use an isolated workspace beneath Saved/Temp")
@@ -152,6 +197,38 @@ def update(engine, package, workspace, scene, version):
     dest = ROOT/"Saved/Packages/Win64/Experiments"/version
     require(not dest.exists() and dest.parent.resolve().is_relative_to(ROOT/"Saved/Packages") and
             not dest.resolve().is_relative_to(package), "Invalid or existing output")
+    return dest
+
+
+def copy_base(package, dest, skip):
+    def exclude(folder, names):
+        return [n for n in names if n in ("Profile", "Saved", "BuildInfo.json", "测试说明.md") or
+                (Path(folder)/n).relative_to(package).as_posix() in skip]
+
+    # Reserve a new version exclusively. An interrupted copy has no completion marker.
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(package, dest, ignore=exclude)
+
+
+def update_loadouts(engine, package, workspace, version):
+    dest = destination(package, workspace, version)
+    info, contract = verify_base(engine, package)
+    payload = loadouts.compile_catalog(workspace)
+    inventory = loadouts.inspect_catalog(payload)
+    check_assets(contract, inventory["resources"])
+    changes = loadouts.diff((package/LOADOUTS).read_bytes(), payload)
+    info.update(Version=version, BaseVersion=contract.base_version, Changes=changes)
+    info["Files"][LOADOUTS] = sha256(payload).hexdigest().upper()
+    copy_base(package, dest, {LOADOUTS})
+    (dest/LOADOUTS).write_bytes(payload)
+    complete(dest, info, contract)
+    print(f"DataOnly loadouts={len(inventory['items'])} exe={info['Files'][BINARY]}")
+    print("Ready:", dest)
+
+
+def update(engine, package, workspace, scene, version):
+    start = perf_counter()
+    dest = destination(package, workspace, version)
     entry = scene_input(workspace, scene)
     info, contract = verify_base(engine, package)
     catalog = wire.read_catalog(package/MAPS,verify=True)
@@ -161,7 +238,7 @@ def update(engine, package, workspace, scene, version):
     require(old["level"] == entry["level"] and "field" not in old, "Level change requires Cook")
     checked = perf_counter()
     objects = verify_maps.check_scene(entry, workspace, compact=True)
-    check_assets(contract, objects["visuals"])
+    check_assets(contract, (v["mesh"] for v in objects["visuals"] if "mesh" in v))
     name = entry["id"]
     files = catalog["files"]
     with TemporaryDirectory(dir=workspace) as stage:
@@ -190,15 +267,7 @@ def update(engine, package, workspace, scene, version):
             files.append(filename)
         catalog["scenes"][idx] = entry
         compiled = perf_counter()
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        skip = removed | {f"{MAPS}/{wire.CATALOG}", "BuildInfo.json", scene+".cmd", "测试说明.md"}
-        def exclude(folder, names):
-            return [n for n in names if n in ("Profile","Saved") or
-                    (Path(folder)/n).relative_to(package).as_posix() in skip]
-
-        # Reserve a new version exclusively. BuildInfo.json is the completion marker.
-        # Leave incomplete copies without that marker for diagnosis if a copy fails.
-        shutil.copytree(package, dest, ignore=exclude)
+        copy_base(package, dest, removed | {f"{MAPS}/{wire.CATALOG}", scene+".cmd"})
         for rel in removed:
             del info["Files"][rel]
         for filename, path in changed.items():
@@ -209,13 +278,9 @@ def update(engine, package, workspace, scene, version):
             rel = f"{MAPS}/{filename}"
             info["Files"][rel] = digest(dest/rel).hex().upper()
     info.update(Version=version, BaseVersion=contract.base_version)
-    for rel, value in info["Files"].items():
-        require(digest(dest/rel).hex().upper()==value.upper(), f"copy mismatch: {rel}")
     (dest/(name+".cmd")).write_text('@echo off\ncd /d "%~dp0"\nstart "" "RidgeRide.exe" '
         f'-UserDir="%~dp0Profile" --scene {name} --quick_start 1 %*\n', encoding="ascii")
-    pending = dest/"BuildInfo.json.partial"
-    write_json(pending, info, True)
-    pending.rename(dest/"BuildInfo.json")
+    complete(dest, info, contract)
     end = perf_counter()
     print(f"DataOnly scene={name} template_bodies={len(objects['bodies'])} template_visuals={len(objects['visuals'])} "
           f"check_ms={(checked-start)*1000:.3f} compile_ms={(compiled-checked)*1000:.3f} "
@@ -227,9 +292,12 @@ if __name__ == "__main__":
     mode, engine, package, *options = sys.argv[1:]
     subprocess.run(["pwsh","-NoProfile","-File","Scripts/Coordination/Get-CodeLock.ps1","-Heartbeat"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    if mode == "record":
+    if mode == "prepare":
+        prepare(Path(package))
+    elif mode == "record":
         record(Path(engine), Path(package))
-    elif mode == "update":
-        update(Path(engine), Path(package).resolve(strict=True), Path(options[0]).resolve(strict=True), *options[1:])
+    elif mode in ("update", "loadouts"):
+        publish = update if mode == "update" else update_loadouts
+        publish(Path(engine), Path(package).resolve(strict=True), Path(options[0]).resolve(strict=True), *options[1:])
     else:
         raise ValueError(mode)

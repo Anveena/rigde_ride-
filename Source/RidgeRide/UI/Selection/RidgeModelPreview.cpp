@@ -11,7 +11,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInterface.h"
-#include "Misc/PackageName.h"
+#include "Loadout/RidgeCatalog.h"
 #include "PreviewScene.h"
 
 FRidgeModelPreview::FRidgeModelPreview() = default;
@@ -19,20 +19,6 @@ FRidgeModelPreview::~FRidgeModelPreview() = default;
 
 namespace
 {
-    // GLB SaddleContact and BootSole_L in UE centimetres (forward Y, height Z).
-    // The combined static meshes lose the original empty nodes on import.
-    const FVector2D Saddles[] = {
-        {-31,92.5}, {-28.7,92.9}, {-29,89.2}, {-28.6,97.3}, {-26.6,86.4},
-        {-29.9,91.9}, {-25.9,86.3}, {-26.5,89.2}, {-28.6,88.1}, {-31.2,96.8},
-        {-32.1,93}, {-30.9,99.5}, {-26.8,90.4}, {0,0}, {-25.4,88.3},
-        {-34.2,109.8}, {-29.6,87.4}, {-29.9,90.6}, {-32,101.7}, {-32.4,99.4},
-        {-32.9,108.1}, {-32.3,107.2}, {-33.7,105.9}, {-30,105.1}, {-31.5,104.8},
-        {-32.4,104.8}, {-33.8,108.8}, {-28.9,103.1}, {-30.4,108.2}, {-36,101.1},
-        {-35.9,102}, {-32.6,100.5}, {-32.8,102.8}, {-30.8,103.2}, {-33.2,105},
-        {-34,106.1}, {-33.5,108.2}, {-34.4,108.7}, {-33,105.3}, {-30.7,104}
-    };
-    constexpr double BootCenters[] = {-10.4,-9.3,-12.3,-12.1,-11.8,-10.5,-7.2,-8.4,-9.7,-6.8,-4,-12.2,-1.4};
-
     // Solve in component space. Keep the wrist/ankle orientation independent from the elbow/knee.
     void Reach(UPoseableMeshComponent& Body, FName Root, FName Joint, FName Tip,
         const FTransform& End, const FVector& Bend)
@@ -56,12 +42,11 @@ namespace
         Body.SetBoneTransformByName(Tip, End, Space);
     }
 
-    void PoseLoadout(UPoseableMeshComponent& Body, UStaticMeshComponent& Equipment, const FString& Id)
+    void PoseLoadout(UPoseableMeshComponent& Body, UStaticMeshComponent& Equipment, const FRidgeItem& Item)
     {
         constexpr auto Space = EBoneSpaces::ComponentSpace;
-        const bool bBoard = Id.StartsWith(TEXT("Snowboard"));
-        const bool bSkis = Id.StartsWith(TEXT("Ski"));
-        const int32 Index = FCString::Atoi(*Id.Right(2)) - 1;
+        const bool bBoard = Item.Kind == ERidgeKind::Board;
+        const bool bSkis = Item.Kind == ERidgeKind::Skis;
         const bool bShortArm = Body.GetBoneIndex(TEXT("forearm_l")) != INDEX_NONE;
         const FBox Bounds = Equipment.GetStaticMesh()->GetBoundingBox();
         const double Ground = bShortArm ? -1.2 : 0.;
@@ -69,17 +54,17 @@ namespace
         FTransform Left = Body.GetBoneTransformByName(TEXT("foot_l"), Space);
         FTransform Right = Body.GetBoneTransformByName(TEXT("foot_r"), Space);
         double Drop = 0.;
-        if (bSkis && Index >= 0 && Index < UE_ARRAY_COUNT(BootCenters))
+        if (bSkis)
         {
-            const double Sole = Index < 5 ? 5.3 : 4.;
+            const double Sole = Item.BootSole;
             const double BootOffset = bShortArm ? 5. : 7.3;
-            Equipment.SetWorldLocation(FVector(0, BootOffset - BootCenters[Index], -Bounds.Min.Z));
+            Equipment.SetWorldLocation(FVector(0, BootOffset - Item.BootCenter, -Bounds.Min.Z));
             Body.AddWorldOffset(FVector(0, 0, Sole - Bounds.Min.Z));
             Left.SetLocation(FVector(19, 0, Left.GetLocation().Z));
             Right.SetLocation(FVector(-19, 0, Right.GetLocation().Z));
             Drop = 2.;
         }
-        else if (bBoard || (Index >= 0 && Index < UE_ARRAY_COUNT(Saddles) && Saddles[Index].Y > 0))
+        else if (bBoard || Item.SaddleZ > 0.)
         {
             FVector Palm;
             if (bBoard)
@@ -90,7 +75,7 @@ namespace
             }
             else
             {
-                const FVector2D Contact = Saddles[Index];
+                const FVector2D Contact(Item.SaddleY, Item.SaddleZ);
                 const FRotator Turn(0, -113, 0);
                 Palm = FVector(30, 29, Contact.Y - Bounds.Min.Z);
                 Equipment.SetWorldLocationAndRotation(Palm - Turn.RotateVector(FVector(0, Contact.X, Contact.Y)), Turn);
@@ -122,7 +107,7 @@ namespace
         }
         else
         {
-            // The M1 frameset has neither wheels nor saddle.
+            // No saddle anchor on a display-only frameset.
             Equipment.SetWorldLocationAndRotation(FVector(60, 0, 85) - FRotator(0,-90,0).RotateVector(Bounds.GetCenter()),
                 FRotator(0,-90,0));
         }
@@ -138,43 +123,25 @@ namespace
         }
         Body.RefreshBoneTransforms();
     }
-
-    template <typename T>
-    T* FindPreviewAsset(const FString& Folder, const FString& Name)
-    {
-        const FString Package = Folder / Name;
-        return FPackageName::DoesPackageExist(Package) ? LoadObject<T>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
-    }
-
-    UAnimSequence* FindPreviewClip(const FString& Folder, const FString& Model, const TCHAR* Action)
-    {
-        const FString Name = Model + Action;
-        UAnimSequence* Clip = FindPreviewAsset<UAnimSequence>(Folder, Model + TEXT("Display") + Name);
-        return Clip ? Clip : FindPreviewAsset<UAnimSequence>(Folder, Name);
-    }
 }
 
 bool FRidgeModelPreview::SetModel(const FString& ModelId, bool bRider)
 {
-    return CreateScene(ModelId, bRider, false);
+    const auto* Item = RidgeCatalog::Find(ModelId);
+    return Item && (Item->Kind == ERidgeKind::Rider) == bRider && CreateScene(*Item, false);
 }
 
-bool FRidgeModelPreview::CreateScene(const FString& ModelId, bool bRider, bool bRoom)
+bool FRidgeModelPreview::CreateScene(const FRidgeItem& Item, bool bRoom)
 {
-    if (ModelId == CurrentModel && Capture && !bRoom)
+    if (Item.Id == CurrentModel && Capture && !bRoom)
     {
         return true;
     }
 
-    const bool bBoard = ModelId.StartsWith(TEXT("Snowboard"));
-    const bool bSkis = ModelId.StartsWith(TEXT("Ski"));
-    const bool bSnow = bBoard || bSkis;
-    const FString Folder = (bRider ? TEXT("/Game/RidgeRide/Characters/")
-        : bBoard ? TEXT("/Game/RidgeRide/Vehicles/Snowboards/")
-        : bSkis ? TEXT("/Game/RidgeRide/Vehicles/Skis/") : TEXT("/Game/RidgeRide/Vehicles/Bikes/")) + ModelId;
-    const FString Display = Folder / TEXT("Display");
-    USkeletalMesh* Rig = bRider ? FindPreviewAsset<USkeletalMesh>(Display, ModelId + TEXT("Display")) : nullptr;
-    UStaticMesh* Mesh = Rig ? nullptr : FindPreviewAsset<UStaticMesh>(Folder, bSnow ? TEXT("SM_") + ModelId : ModelId);
+    const bool bRider = Item.Kind == ERidgeKind::Rider;
+    const bool bSnow = Item.Kind == ERidgeKind::Board || Item.Kind == ERidgeKind::Skis;
+    USkeletalMesh* Rig = bRider ? LoadObject<USkeletalMesh>(nullptr, *Item.Mesh) : nullptr;
+    UStaticMesh* Mesh = bRider ? nullptr : LoadObject<UStaticMesh>(nullptr, *Item.Mesh);
     if (!Rig && !Mesh)
     {
         return false;
@@ -182,7 +149,7 @@ bool FRidgeModelPreview::CreateScene(const FString& ModelId, bool bRider, bool b
 
     Scene = MakeUnique<FPreviewScene>(FPreviewScene::ConstructionValues().SetEditor(false)
         .SetCreatePhysicsScene(false).SetCreateDefaultLighting(false).SetTransactional(false));
-    CurrentModel = ModelId;
+    CurrentModel = Item.Id;
     BaseYaw = 0.f;
     FramingOffset = FVector::ZeroVector;
     Skeletal = nullptr;
@@ -204,13 +171,13 @@ bool FRidgeModelPreview::CreateScene(const FString& ModelId, bool bRider, bool b
         Skeletal->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         Skeletal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Scene->AddComponent(Skeletal, FTransform::Identity);
-        Idle.Reset(FindPreviewClip(Display, ModelId, TEXT("Idle")));
-        IdleAccent.Reset(FindPreviewClip(Display, ModelId, TEXT("IdleAccent")));
+        Idle.Reset(LoadObject<UAnimSequence>(nullptr, *Item.Idle));
+        IdleAccent.Reset(LoadObject<UAnimSequence>(nullptr, *Item.IdleAccent));
         if (Idle)
         {
             Skeletal->PlayAnimation(Idle.Get(), true);
         }
-        UE_LOG(LogTemp, Display, TEXT("Ridge preview %s: rigged mesh, idle %s, accent %s"), *ModelId,
+        UE_LOG(LogTemp, Display, TEXT("Ridge preview %s: rigged mesh, idle %s, accent %s"), *Item.Id,
             *GetNameSafe(Idle.Get()), *GetNameSafe(IdleAccent.Get()));
         Bounds = Rig->GetBounds().GetBox();
     }
@@ -281,12 +248,20 @@ bool FRidgeModelPreview::SetLoadout(const FString& RiderId, const FString& Equip
     {
         return true;
     }
+    const auto* Rider = RidgeCatalog::Find(RiderId);
     const bool bSolo = EquipmentId.IsEmpty();
-    if (!CreateScene(bSolo ? RiderId : EquipmentId, bSolo, true))
+    const auto* Item = bSolo ? Rider : RidgeCatalog::Find(EquipmentId);
+    if (!Rider || Rider->Kind != ERidgeKind::Rider || !Item || (!bSolo && Item->Kind == ERidgeKind::Rider))
     {
         return false;
     }
-    const bool bBike = EquipmentId.StartsWith(TEXT("Bike"));
+    if (!CreateScene(*Item, true))
+    {
+        return false;
+    }
+    const bool bBike = Item->Kind == ERidgeKind::Bike;
+    const bool bBoard = Item->Kind == ERidgeKind::Board;
+    const bool bSkis = Item->Kind == ERidgeKind::Skis;
     if (bSolo && Skeletal && Skeletal->GetBoneIndex(TEXT("forearm_l")) != INDEX_NONE)
     {
         // Use the same sole height as the posed version when the rider is alone.
@@ -294,8 +269,7 @@ bool FRidgeModelPreview::SetLoadout(const FString& RiderId, const FString& Equip
     }
     if (!bSolo)
     {
-        const FString Folder = FString(TEXT("/Game/RidgeRide/Characters")) / RiderId / TEXT("Display");
-        USkeletalMesh* Mesh = FindPreviewAsset<USkeletalMesh>(Folder, RiderId + TEXT("Display"));
+        USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *Rider->Mesh);
         if (!Mesh)
         {
             return false;
@@ -304,23 +278,23 @@ bool FRidgeModelPreview::SetLoadout(const FString& RiderId, const FString& Equip
         Body->SetSkinnedAssetAndUpdate(Mesh);
         Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Scene->AddComponent(Body, FTransform::Identity);
-        PoseLoadout(*Body, *Static, EquipmentId);
+        PoseLoadout(*Body, *Static, *Item);
         Body->PrestreamTextures(2.f, false);
         PendingCaptures = 20;
     }
 
     CurrentModel = Key;
     Target = FVector(0, 0, 90);
-    FramingOffset = bBike ? FVector(36, 0, -1) : EquipmentId.StartsWith(TEXT("Snowboard")) ? FVector(14, 0, 0) : FVector::ZeroVector;
-    BaseYaw = bBike ? 78.f : EquipmentId.StartsWith(TEXT("Ski")) ? 53.f : 87.f;
-    Distance = bBike ? 473.f : EquipmentId.StartsWith(TEXT("Ski")) ? 535.f : 464.f;
+    FramingOffset = bBike ? FVector(36, 0, -1) : bBoard ? FVector(14, 0, 0) : FVector::ZeroVector;
+    BaseYaw = bBike ? 78.f : bSkis ? 53.f : 87.f;
+    Distance = bBike ? 473.f : bSkis ? 535.f : 464.f;
     if (bSplit)
     {
         // Allow room for the outside stats column and the other player's model.
-        Distance = bBike ? 939.f : EquipmentId.StartsWith(TEXT("Ski")) ? 648.f : 552.f;
+        Distance = bBike ? 939.f : bSkis ? 648.f : 552.f;
     }
     Capture->FOVAngle = 36.f;
-    return BuildRoom();
+    return BuildRoom(*Item);
 }
 
 UTextureRenderTarget2D* FRidgeModelPreview::GetTexture() const
