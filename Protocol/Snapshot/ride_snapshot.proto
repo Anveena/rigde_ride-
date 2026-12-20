@@ -1,0 +1,323 @@
+syntax = "proto2";
+package ridge.snapshot;
+import "Input/ride.proto";
+
+// Version 1. All references below are scoped to Frame.world and Frame.session.
+// No addresses, local slots, wall clock timestamps, or FName pool indices.
+message Vector {
+  required double x = 1;
+  required double y = 2;
+  required double z = 3;
+}
+
+message Reference {
+  required fixed64 instance = 1;
+  required fixed64 part = 2;
+}
+
+message Hit {
+  required Reference body = 1;
+  required uint64 step = 2;
+  required string probe = 3;
+  required Vector point = 4;
+  required Vector normal = 5;
+  required double magnitude = 6;
+}
+
+message History {
+  required State state = 1;
+  required uint64 step = 2;
+  required double pitch = 3;
+  required double direction = 4;
+  required bool coasting = 5;
+}
+
+message Toss {
+  required uint32 phase = 1;
+  required uint64 target_player = 2;
+  required uint32 target_generation = 3;
+  required uint32 target_life = 4;
+  required uint64 lock_step = 5;
+  required uint64 release_step = 6;
+  required uint64 end_step = 7;
+  required sint32 flight_steps = 8;
+  required double range = 9;
+  required double hand_pose = 10;
+  required Vector start = 11;
+  required Vector location = 12;
+  required Vector marker = 13;
+}
+
+message Recovery {
+  required uint32 phase = 1;
+  required uint32 cause = 2;
+  required Vector rider = 3;
+  required Vector origin = 4;
+  required Vector slide = 5;
+  required Vector rider_slide = 6;
+  required double severity = 7;
+  required bool b_steep = 8;
+  required Vector approach = 9;
+  required double facing = 10;
+  required double stride = 11;
+  required double gait = 12;
+  required double progress = 13;
+  required sint32 frames = 14;
+  required uint64 pickup_step = 15;
+  required uint64 mounted_step = 16;
+}
+
+message Impact {
+  required uint32 kind = 1;
+  required uint64 step = 2;
+  required double normal_speed = 3;
+  required double slope_angle = 4;
+  required double load = 5;
+  required double peak = 6;
+  required double compression = 7;
+  required double remaining = 8;
+  required double duration = 9;
+  required double start_pitch = 10;
+  required bool b_pinned = 11;
+  required Vector front_axle = 12;
+  required string source = 13;
+  required Reference object = 14;
+}
+
+message Support {
+  required Vector front = 1;
+  required Vector rear = 2;
+  required double front_gap = 3;
+  required double rear_gap = 4;
+  required double height = 5;
+  required double pitch = 6;
+  required double roll = 7;
+}
+
+message Controls {
+  required double steer = 1;
+  required double left = 2;
+  required double right = 3;
+  required double weight = 4;
+  required double forward = 5;
+  required double back = 6;
+  required double pedal = 7;
+  required double brake = 8;
+  required double held_jump_time = 9;
+  required double released_jump_time = 10;
+  required bool b_jump_held = 11;
+  required bool b_jump_released = 12;
+  required bool b_sprint = 13;
+  required bool b_tuck = 14;
+  required bool b_drift = 15;
+  required uint32 held = 16;
+  required uint32 combo = 17;
+  required uint32 ready = 18;
+  required sint32 flick = 19;
+  required sint32 axis = 20;
+  required uint64 window = 21;
+  required bool b_pad_brake = 22;
+  required bool b_pad_pedal = 23;
+  required bool b_reset_pressed = 24;
+  required bool b_rewind = 25;
+  required bool b_toss = 26;
+  required sint32 preview = 27;
+  required bool b_next_rig = 28;
+  required sint32 attack = 29;
+}
+
+message Tuning {
+  required double wheelie_pitch = 1;
+  required double stoppie_pitch = 2;
+  required double air_pitch = 3;
+  required double aero_drag = 4;
+  required double tuck_reduction = 5;
+  required double upright_penalty = 6;
+  required double pedal_acceleration = 7;
+  required double brake_deceleration = 8;
+  required double top_speed = 9;
+  required double steer_rate = 10;
+  required double air_steer_ratio = 11;
+  required double standing_acceleration = 12;
+  required double standing_speed = 13;
+  required double stamina_drain = 14;
+  required double drive_ratio = 15;
+  required double drift_traction = 16;
+  required double ground_traction = 17;
+  required double min_jump_speed = 18;
+  required double max_jump_speed = 19;
+  required double full_charge_time = 20;
+  required double hard_landing_speed = 21;
+  required double landing_pitch_tolerance = 22;
+  required double grade_limit_gain = 23;
+  required double gravity = 24;
+  required double crest_min_speed = 25;
+  required double crest_prediction = 26;
+  required double compressed_clearance = 27;
+  required double crest_clearance = 28;
+  required double crest_pitch_rate = 29;
+  required double aligned_landing_gain = 30;
+  required double landing_carry = 31;
+  required double clean_drop = 32;
+  required double clean_wheel_gap = 33;
+  required double clean_speed_gain = 34;
+  required double clean_duration = 35;
+  required double steep_grade = 36;
+  required double slide_limit = 37;
+  required double separation_limit = 38;
+  required double pickup_radius = 39;
+  required double run_speed = 40;
+  required double lift_speed = 41;
+  required double obstacle_fall_speed = 42;
+  required double ejection_speed = 43;
+  required double max_impact_pitch = 44;
+}
+
+message State {
+  required uint32 rig = 1;
+  required sint32 park_station = 2;
+  required uint32 reserve_rig = 3;
+  required bool b_mixed_course = 4;
+  required bool b_snow = 5;
+  required bool b_goofy = 6;
+  required bool b_trick_completed = 7;
+  required uint64 swap_step = 8;
+  required uint32 input_chord = 9;
+  required bool b_extended = 10;
+  required bool b_holding = 11;
+  required sint32 held_frames = 12;
+  required sint32 pending_score = 13;
+  required sint32 combo_count = 14;
+  required sint32 last_combo = 15;
+  required sint32 last_points = 16;
+  required sint32 meter = 17;
+  required sint32 previous_code = 18;
+  required sint32 repeats = 19;
+  required double reject_time = 20;
+  required double coast_rate = 21;
+  required sint32 current = 22;
+  required sint32 trick_frames = 23;
+  required double style = 24;
+  required double turn = 25;
+  required double flip = 26;
+  required double reward_time = 27;
+  required double last_restore = 28;
+  required double stand = 29;
+  required bool b_driving = 30;
+  required double wheel_angle = 31;
+  required double crank_angle = 32;
+  required double cadence = 33;
+  required double driven_distance = 34;
+  required double snow_recovery = 35;
+  required double board_height0 = 36;
+  required double board_height1 = 37;
+  required bool b_alternate_signature = 38;
+  required Motion motion = 39;
+}
+
+message Motion {
+  required Vector position = 1;
+  required double yaw = 2;
+  required double travel_yaw = 3;
+  required double speed = 4;
+  required double vertical_speed = 5;
+  required Recovery recovery = 6;
+  required Impact impact = 7;
+  required double grade = 8;
+  required double speed_cap = 9;
+  required double acceleration = 10;
+  required double pitch = 11;
+  required double weight_shift = 12;
+  required double drag = 13;
+  required Support support = 14;
+  required uint64 takeoff_step = 15;
+  required uint64 landing_step = 16;
+  required uint64 crash_step = 17;
+  required double lean = 18;
+  required double energy = 19;
+  required double jump_charge = 20;
+  required double trick_time = 21;
+  required double trick_pose = 22;
+  required double attack_windup = 23;
+  required double attack_cooldown = 24;
+  required Toss toss = 25;
+  required uint32 life = 26;
+  required bool b_toss_pressed = 27;
+  required double stability = 28;
+  required double strike = 29;
+  required double feedback_time = 30;
+  required double contact_time = 31;
+  required double reaction = 32;
+  required Vector push_velocity = 33;
+  required uint64 hit_step = 34;
+  required uint64 contact_step = 35;
+  required sint32 hits = 36;
+  required sint32 contacts = 37;
+  required bool b_hit_confirmed = 38;
+  required sint32 trick_score = 39;
+  required sint32 attack_side = 40;
+  required sint32 combat_tier = 41;
+  required bool b_grounded = 42;
+  required bool b_drifting = 43;
+  required bool b_sprinting = 44;
+  required bool b_tucked = 45;
+  required bool b_at_gate = 46;
+  required bool b_hill_hold = 47;
+  required double foot_plant = 48;
+  required double flight_gap = 49;
+  required double landing_boost = 50;
+  required uint64 perfect_step = 51;
+  required sint32 trail_hits = 52;
+  required double trail_contact_time = 53;
+  required Hit contact = 54;
+  required Reference trail = 55;
+}
+
+message Rider {
+  required bool start_gate = 1;
+  required bool use_stations = 2;
+  required double power = 3;
+  required double resistance = 4;
+  required Tuning contact_tuning = 5;
+  required double coast_rate = 6;
+  required bool b_alternate_signature = 7;
+  required uint32 life = 8;
+  required bool b_coasting_flight = 9;
+  required double launch_pitch = 10;
+  required double spawn_heading = 11;
+  required Vector spawn = 12;
+  required State state = 13;
+  required State previous_state = 14;
+  required Controls controls = 15;
+  required uint64 next_sequence = 16;
+  required double origin = 17;
+  required double blend = 18;
+  required sint32 active_attack = 19;
+  required double trick_direction = 20;
+  required uint64 consumed_count = 21;
+  required bool replay_input = 22;
+  required fixed64 player = 23;
+  required fixed64 equipment = 24;
+  required uint32 seat = 25;
+  required uint32 generation = 26;
+  repeated ridge.input.Event pending = 27;
+  repeated History history = 28;
+}
+
+message Frame {
+  required uint32 version = 1;
+  required string build = 2;
+  required string content = 3;
+  required fixed64 world = 4;
+  required fixed64 session = 5;
+  required uint64 step = 6;
+  required double rate = 7;
+  repeated Rider riders = 8; // canonical player order, history oldest first
+  // Version 1 has no authoritative RNG, race ledger, AI or streaming queue.
+  reserved 9 to 12;
+}
+
+message Snapshot {
+  required Frame frame = 1;
+  required string blake3 = 2; // canonical frame, including the pending input suffix
+}

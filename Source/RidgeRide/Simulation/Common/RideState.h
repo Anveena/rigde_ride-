@@ -8,7 +8,9 @@ enum class ETossPhase : uint8 { Idle, Locked, Flying, Hit, Blocked, OutOfRange, 
 struct FTossState
 {
     ETossPhase Phase = ETossPhase::Idle;
-    int32 Target = INDEX_NONE;
+    int32 Target = INDEX_NONE; // Transient zero-based HUD label. Never used to address a rider.
+    uint64 TargetPlayer = 0;
+    uint32 TargetGeneration = 0;
     uint32 TargetLife = 0;
     uint64 LockStep = 0;
     uint64 ReleaseStep = 0;

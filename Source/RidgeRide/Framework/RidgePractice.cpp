@@ -118,6 +118,9 @@ void ARidgeGameMode::SpawnPracticePartners(int32 Count)
             break;
         }
         Partner->AddTickPrerequisiteActor(this);
+        const bool Right=Origin.Y>0.;
+        const uint64 Key=Right ? 201 : 202;
+        Partner->GetSimulation().SetIdentity({Key,1000+Key,Right ? 2u : 3u,++PracticeGeneration});
         Partners.Add(Partner);
         Riders.Add(Partner);
     }

@@ -182,6 +182,7 @@ void FRideTrace::Sample(FBikeSimulation& Sim)
     const auto& Prev=Sim.GetPreviousState();
     const FFrame Frame{Step,S.Position,S.Speed,S.VerticalSpeed,S.Support.Height,S.Support.FrontGap,
         S.Support.RearGap,S.Grade,S.TravelYaw,S.bGrounded,
+        FRideWorld::Get().Contacts.Generation(),
         S.WorldHit.Step==Step ? S.WorldHit.Body : INDEX_NONE,S.WorldHit.Part};
     if (Frames.Num()<600) Frames.Add(Frame);
     else Frames[Next]=Frame;
@@ -251,7 +252,7 @@ void FRideTrace::Save(const TCHAR* Reason) const
         Csv+=FString::Printf(TEXT("%llu,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.5f,%.3f,%d"),
             F.Step,RideUnits::ToMeters(F.Position.X),RideUnits::ToMeters(F.Position.Y),RideUnits::ToMeters(F.Position.Z),RideUnits::ToKmh(F.Speed),RideUnits::ToMeters(F.Vz),RideUnits::ToMeters(F.Ground),
             F.FrontGap,F.RearGap,F.Grade,F.Yaw,F.Grounded);
-        if (Scene.Bodies.IsValidIndex(F.Body))
+        if (Scene.Resolve({F.Generation,F.Body}))
         {
             const auto& Body=Scene.Bodies[F.Body];
             Csv+=FString::Printf(TEXT(",%s,%s,%s\n"),*Scene.Label(Body.Id),*F.Part.ToString(),

@@ -45,15 +45,28 @@ private:
     FTransform Frame;
 };
 
+// Optional committed-step audit. Within a round and step, emission order
+// supplies a deterministic sequence independent of seat or storage order.
+enum class ERideInteraction : uint8 { Contact, Strike, Lock, Release, Hit, Blocked, OutOfRange, Lost };
+struct FRideInteraction
+{
+    ERideInteraction Kind;
+    uint64 Actor;
+    uint64 Target;
+};
+
 class FBikeInteractions
 {
 public:
     // Called once after all riders finish the same fixed step.
     static constexpr double TossRange = 1200.;
-    static void Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches = {});
-    static void ResolveTosses(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches);
+    static bool Order(TArrayView<FBikeSimulation*> Bikes);
+    static void Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches = {},
+        TArray<FRideInteraction>* Events = nullptr);
     static bool InReach(const FRideState& Attacker, const FRideState& Target, int32 Side);
 
 private:
+    static void ResolveTosses(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches,
+        TArray<FRideInteraction>* Events);
     static bool Separate(FBikeSimulation& A, FBikeSimulation& B);
 };

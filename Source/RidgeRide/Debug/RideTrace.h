@@ -24,6 +24,7 @@ private:
         FVector Position;
         double Speed, Vz, Ground, FrontGap, RearGap, Grade, Yaw;
         bool Grounded;
+        uint64 Generation;
         int32 Body;
         FName Part;
     };

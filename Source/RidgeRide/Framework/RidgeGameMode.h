@@ -75,6 +75,9 @@ private:
     TObjectPtr<UMaterialInterface> BlockMaterial;
 
     TArray<TWeakObjectPtr<ARidgeBike>> Riders;
+    // Local guest roles and practice opponents have disjoint roster keys.
+    uint32 GuestGeneration[2]={};
+    uint32 PracticeGeneration=0;
     uint64 RideStartCycles=0;
     FRideClock Clock{FBikeSimulation::Step};
     void CyclePractice(RidePractice::EGroup Group);

@@ -8,7 +8,9 @@ void FBikeSimulation::Start(double Time, const FVector& SpawnPosition, ERideRig 
 {
     RideSurface::ResetSupportCursor();
     StartGate=false;
-    ResistanceQuery.Prepare(FRideWorld::Get().Contacts.VolumeCapacity());
+    const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
+    ContactGeneration=Scene.Generation();
+    ResistanceQuery.Prepare(Scene.VolumeCapacity());
     Spawn = SpawnPosition;
     SpawnHeading=RideSurface::StartYaw();
     State.ParkStation=0;
@@ -22,6 +24,7 @@ void FBikeSimulation::Start(double Time, const FVector& SpawnPosition, ERideRig 
     Events.Reset();
     ConsumedInputs.Reset();
     NextSequence=1;
+    ResolvedStep=ConsumedCount=0;
     ReplayInput=false;
     Origin = Time;
     StepIndex = 0;
@@ -115,6 +118,7 @@ void FBikeSimulation::AdvanceTo(double Time, const FRideTuning& Tuning)
     }
     if (Consumed > 0)
     {
+        ConsumedCount+=Consumed;
         Events.RemoveAt(0, Consumed, EAllowShrinking::No);
     }
     Blend = FMath::Clamp(Target - StepIndex, 0.0, 1.0);

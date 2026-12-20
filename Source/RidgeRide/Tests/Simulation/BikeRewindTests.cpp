@@ -45,6 +45,7 @@ bool FBikeRewindTest::RunTest(const FString& Parameters)
 
     FBikeSimulation Rider, Other;
     Rider.Start(0., FVector::ZeroVector);
+    Rider.SetIdentity({101, 201, 1, 1});
     Rider.Enqueue({0., A::Pedal, 1});
     Rider.AdvanceTo(1., Tuning);
     const auto Oldest = Rider.GetState();
@@ -53,6 +54,7 @@ bool FBikeRewindTest::RunTest(const FString& Parameters)
     Rider.Enqueue({9.001, A::Rewind, 1});
     for (int32 Second = 10; Second <= 14; ++Second) Rider.AdvanceTo(Second, Tuning);
     Other.Start(14., Oldest.Position);
+    Other.SetIdentity({102, 202, 2, 1});
     FBikeSimulation* Seats[] = {&Rider, &Other};
     FBikeInteractions::Resolve(Seats);
     TestTrue(TEXT("Oldest pose held without pushing another rider"), Rider.GetState().Position == Oldest.Position

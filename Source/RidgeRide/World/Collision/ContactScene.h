@@ -39,6 +39,10 @@ struct FContactBody : FContactMesh
     EContactRole Role{};
     int32 Material=0;
     TArray<FSupportFace> UpwardFaces;
+    bool Before(const FContactBody& Other) const
+    {
+        return Id!=Other.Id ? Id<Other.Id : PartId<Other.PartId;
+    }
 };
 
 struct FWorldHit
@@ -84,18 +88,49 @@ struct FContactScene
     bool AddBody(FContactBody&& Body,int64* Remaining=nullptr);
     const TCHAR* IndexError=TEXT("");
     int32 VolumeCapacity() const { return FMath::Min(MaxVolumesPerCell,512); }
-    // A cursor is valid only for the lifetime of one immutable scene.
+    // Local handles never cross a save boundary. Republish the immutable scene
+    // by assignment, even if the next world occupies exactly the same address.
+    struct FHandle { uint64 Generation=0; int32 Slot=INDEX_NONE; };
+    uint64 Generation() const { return Residency.Value; }
+    FHandle Handle(int32 Slot) const { return {Generation(),Slot}; }
+    const FContactBody* Resolve(FHandle H) const
+    {
+        return H.Generation==Generation() && Bodies.IsValidIndex(H.Slot) ? &Bodies[H.Slot] : nullptr;
+    }
+
+#if WITH_DEV_AUTOMATION_TESTS
+    // Scoped synchronous solver fixture. Does not change the installed world.
+    static inline thread_local const FContactScene* Probe=nullptr;
+#endif
+    const FContactScene& ForQuery() const
+    {
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Probe) return *Probe;
+#endif
+        return *this;
+    }
     struct FSupportCursor
     {
-        const FContactScene* Scene=nullptr;
+        uint64 Generation=0;
         FIntPoint Key=FIntPoint::ZeroValue;
         TConstArrayView<int32> List;
     };
+    bool ContactBefore(const FContactBody& X,const FContactBody& Y) const;
     int32 Support(const FVector& P, double& Height, FVector2D& Gradient,FSupportCursor* Cursor=nullptr) const;
     FWorldHit Sweep(const FVector& Start, const FVector& End, double Radius) const;
     void Volumes(const FVector& A, const FVector& B, FVolumeQuery& Work) const;
 
 private:
+    struct FResidency
+    {
+        static uint64 Next();
+        uint64 Value=Next();
+        FResidency()=default;
+        FResidency(const FResidency&) {}
+        FResidency(FResidency&& Other) { Other.Value=Next(); }
+        FResidency& operator=(const FResidency&) { Value=Next(); return *this; }
+        FResidency& operator=(FResidency&& Other) { Value=Next(); Other.Value=Next(); return *this; }
+    } Residency;
     friend struct FObjectTrialAudit;
     friend class FContactIndexTest;
     friend class FSpatialCapacityTest;

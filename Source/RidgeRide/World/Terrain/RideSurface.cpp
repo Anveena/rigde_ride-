@@ -128,11 +128,11 @@ namespace RideSurface
         if (CursorAudit)
         {
             ++CursorAudit->Resets;
-            if (Cursor.Scene) ++CursorAudit->Invalidations;
+            if (Cursor.Generation) ++CursorAudit->Invalidations;
         }
 #endif
         // A miss overwrites both key and view. Empty scenes never bind a cursor.
-        if (Cursor.Scene) Cursor.Scene=nullptr;
+        Cursor.Generation=0;
     }
 
     FSurface Support(const FVector& P,double ReachCm,int32* Body)
@@ -147,17 +147,18 @@ namespace RideSurface
         const double Ceiling=P.Z+ReachCm;
         FSurface Result=W.Mesh.IsEmpty() ? Source.Base(P.X,P.Y)
             : Source.Map.Imported.Sample(P.X,P.Y,Ceiling);
-        if (W.Contacts.Bodies.IsEmpty()) return Result;
+        const auto& Scene=W.Contacts.ForQuery();
+        if (Scene.Bodies.IsEmpty()) return Result;
         // FRideWorld::Get() is immutable for this process. Cache only a candidate
         // view per thread, never a wheel height, a seat result or an upper layer.
-        const int32 Index=W.Contacts.Support(FVector(P.X,P.Y,Ceiling),Result.Height,Result.Gradient,&Cursor);
+        const int32 Index=Scene.Support(FVector(P.X,P.Y,Ceiling),Result.Height,Result.Gradient,&Cursor);
         if (Body) *Body=Index;
         return Result;
     }
 
     const FContactMaterial& Properties(const FVector& P)
     {
-        const auto& Scene=FRideWorld::Get().Contacts;
+        const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
         static const FContactMaterial Default;
         if (Scene.Materials.IsEmpty()) return Default;
         if (!Scene.Bodies.IsEmpty())

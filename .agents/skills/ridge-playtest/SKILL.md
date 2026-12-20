@@ -38,7 +38,8 @@ description: 验证 RidgeRide 菜单、设备、双人分屏、跨地图操控�
 $env:UE_59_ROOT=(Get-ItemProperty 'HKCU:/Software/Epic Games/Unreal Engine/Builds').'5.9'
 $py="$env:UE_59_ROOT/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe"
 $pkg=Get-Content Saved/Packages/Win64/Unified/current.txt -First 1
-$ref="$PWD/Saved/Packages/Win64/Unified/CapacityG1502"
+$refId="SnapG1703"
+$ref="$PWD/Saved/Packages/Win64/Unified/$refId"
 $id=Get-Date -Format yyyyMMdd-HHmmss
 $out="$PWD/Saved/Reports/Tests/Input/$id"
 $v="Scripts/Validation"
@@ -51,13 +52,35 @@ if ($LASTEXITCODE) { throw 'Historical clocks failed' }
 & $py -I -B -X utf8 -u "$v/test_world_baseline.py" $pkg $ref "${id}Fixed"
 if ($LASTEXITCODE) { throw 'Check fixed samples' }
 $p0="$PWD/Saved/Reports/Tests/WorldData/P0"
-& $py -I -B -X utf8 "$v/check_input_reference.py" "$out/Reference" "$p0/${id}Fixed" "$out/Clock" "$p0/G1502Baseline"
+& $py -I -B -X utf8 "$v/check_input_reference.py" "$out/Reference" "$p0/${id}Fixed" "$out/Clock" "$p0/${refId}Fixed" --relative-reference
 if ($LASTEXITCODE) { throw 'Inspect clock and counter differences' }
 ~~~
 
-- 先查 Full 的 Bike.log 中 FixedStepClock，核对编解码、越界、原文件保护和等待恢复。RidgeCursor 输出待消费队列及下一序号。这里只恢复对应步的输入队列，完整快照由 G17 验证。
+- 先查 Full 的 Bike.log 中 FixedStepClock，核对编解码、越界、原文件保护和等待恢复。RidgeCursor 输出待消费队列及下一序号。这里只恢复对应步的输入队列，完整快照见[全局快照与中断恢复](#全局快照与中断恢复)。
 - 检查 Replay/result.json 的错误、parity.csv 的 15 个席次及 rejections.csv 的 27 项。单人和分屏各录一次，每席 52 条。独立进程分别以不限帧、30、60、144 FPS 回放。记录与回放均取前 480 步，逐事件核对第 1 步 1 ms 按下、7 ms 松开、实际蓄力 6 ms，步界、迟到、同刻、清空、切换设备和模拟轴。录制目录为 local1 或 local2 下的 record，回放为 fps 加上限。首差见 first.csv，按 table、step、row 和 field 查各自 Saved/Reports/Tests/Ride 下的 consumed.csv、detail.csv 或 WorldData 下的 states.csv、steps.csv。commit 是采样实时时间，允许随帧率变化。负例按 reject 下的命令和原输入复跑，核对拒绝、RequestExitWithStatus 请求的状态和未就绪。外层启动器可能返回 0，须同时保留 run.json 与 game.log。
-- 旧 CSV 单列 legacy-results.csv，同步按下和松开的蓄力仍为零，capture 为 -1。保留上文四档 360 步的独立事件回归。固定样本用 0014 原导出精度和新相对时钟各验一次。check_input_reference 的 G15 参考包和固定报告必须配对，另列旧机器精度产生的原值差异。历史基准不可覆盖。录制开销、热步分配和反馈延迟见[性能专项](../ridge-performance/SKILL.md#输入记录开销与延迟)。
+- 旧 CSV 单列 legacy-results.csv，同步按下和松开的蓄力仍为零，capture 为 -1。保留上文四档 360 步的独立事件回归。固定样本用 0014 原导出精度和新相对时钟各验一次。逐轮核对 native.txt 与 P7Matrix704 的几何、网格成员及全体支撑面，不能只看骑行路线。check_input_reference 需要另一份完整参考包及其匹配的固定报告。示例参考包轮转后，更新 refId 并核对对应的 BuildInfo。对 G16 起的局内时钟加 --relative-reference，逐行核对两版原值。原 G15 绝对时钟用例使用 CapacityG1502 和 G1502Baseline，省略该选项，另列旧机器精度产生的原值差异。旧包轮转后保留[原始对照](../../../Saved/Reports/Tests/Input/G16/InputG1603/Reference/)。历史基准不可覆盖。录制开销、热步分配和反馈延迟见[性能专项](../ridge-performance/SKILL.md#输入记录开销与延迟)。
+
+## 全局快照与中断恢复
+
+在项目根持锁，用配套的 Win64 Development 完整包和引擎 Python 运行。先做上文 INT、PHY 和输入专项。单独重跑 [快照专项](../../../Scripts/Validation/test_snapshot.py) 时每批新建目录。
+
+~~~powershell
+$env:UE_59_ROOT=(Get-ItemProperty 'HKCU:/Software/Epic Games/Unreal Engine/Builds').'5.9'
+$py="$env:UE_59_ROOT/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe"
+$pkg=Get-Content Saved/Packages/Win64/Unified/current.txt -First 1
+$out="$PWD/Saved/Reports/Tests/Snapshot/$(Get-Date -Format yyyyMMdd-HHmmss)"
+$v='Scripts/Validation/test_snapshot.py'
+& $py -I -B -X utf8 -u $v "$out/Run" --package $pkg
+if ($LASTEXITCODE) { throw 'Inspect result.json and the phase log' }
+& $py -I -B -X utf8 $v "$out/Audit" --from-raw "$out/Run"
+if ($LASTEXITCODE) { throw 'Snapshot audit failed' }
+~~~
+
+- 先查 Full 的 Bike.log，核对 FixedStepClock、IdentityOrder、Toss、PlayerContact 和局部倒带。目标等距、多人同刻接触、投掷和受击要在创建与席位置换后按玩家比较。检查替换目标和重复提交。
+- capture/game.log 应发现 Bridges 和 Capture。核对两座桥的 West、East、Deck 六行 BridgeHit、材质、法线、旧句柄失效、换序及后续各 64 步。移动桥墩和同名新世界都须拒绝。restore/game.log 单独发现 Restore，检查 SnapshotReject 和成功重试。输入乱序、重复、过期、序号回退、错误代次、部件、历史、截断、错版、错局、错构建、内容与校验和错配，拒绝前后整份快照应一致。
+- samples.csv 列出单席、双席和受控 16 席在离地、接触、投掷和倒带时的字节数与单次耗时，另有历史环回与暂停。单人投掷为无目标。capture 与 restore 各自 Saved/Reports/Tests/Snapshot 下保留原始 PB 和逐步表。g16-1 和 g16-2 走真实视口录制、封口回放和第 60 步离地恢复。逐席 52 个输入，前 12 个已消费，后 40 个只投递一次。
+- [异常轮](../ridge-performance/SKILL.md#实机采样)在独立 UserDir 激活日志类别和检测文件，两席每 60 步共同落盘。只中断本轮进程树，检查 closed.json、interrupted.json 和 safe-步号.pb。临时文件不参与选择。continuous 与 resumed 各自启动，对齐 3000 步内的全部状态、事件、接触、输入和位置。重诊断耗时不作为实机性能结论。
+- result.json 错误和 first.csv 差异均须为空。按 case、step、field 查第一处差异，结合 command.txt、game.log、原始队列及上一个安全步复跑。P08 用 [同版身份约定](../../../Docs/Engineering/Architecture/模拟快照.md) 与 p08.csv 对齐，保留构建和 samples.csv，时长另列。本机跨进程通过不代表双机通过。
 
 ## 专项练习
 

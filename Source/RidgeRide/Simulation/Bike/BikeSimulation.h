@@ -9,11 +9,25 @@
 
 namespace RideSurface { struct FSurface; }
 
+// Opaque IDs assigned by the roster. Seat is a one-based input/display slot.
+// The loadout instance and rig identify the active item. Replacing a participant
+// requires a fresh generation, even when the player and seat are unchanged.
+struct FRideIdentity
+{
+    uint64 Player = 0;
+    uint64 Equipment = 0;
+    uint32 Seat = 0;
+    uint32 Generation = 0;
+    bool IsValid() const { return Player && Equipment && Seat && Seat <= MAX_int32 && Generation; }
+};
+
 class FBikeSimulation
 {
 public:
     static constexpr double Step = 1.0 / 120.0;
 
+    void SetIdentity(FRideIdentity Value) { Identity = Value; }
+    const FRideIdentity& GetIdentity() const { return Identity; }
     void Start(double Time, const FVector& SpawnPosition, ERideRig Rig = ERideRig::Bike, bool Mixed = false,
         ERideRig ReserveRig = ERideRig::Bike, bool Stations = false);
     void Enqueue(FRideInputEvent Event);
@@ -69,6 +83,12 @@ private:
     bool StartGate=false;
     bool UseStations=false;
     friend class FBikeInteractions;
+    friend class FRideSnapshot;
+    friend struct FSnapshotCodec;
+    FRideIdentity Identity;
+    uint64 ContactGeneration = 0;
+    uint64 ResolvedStep = 0;
+    uint64 ConsumedCount = 0;
     friend class FMeshBankTest;
     bool CatchBank(const FRideTuning& Tuning);
     double Power = 1.0;

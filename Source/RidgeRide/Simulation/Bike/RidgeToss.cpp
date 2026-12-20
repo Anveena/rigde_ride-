@@ -24,17 +24,30 @@ namespace
     }
 }
 
-void FBikeInteractions::ResolveTosses(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches)
+void FBikeInteractions::ResolveTosses(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches,
+    TArray<FRideInteraction>* Events)
 {
     for (FBikeSimulation* Owner : Bikes)
     {
         FRideState& Rider = Owner->State;
         FTossState& Toss = Rider.Toss;
         const uint64 Step = Owner->GetStepIndex();
+        auto Emit = [&](ERideInteraction Kind)
+        {
+            if (Events) Events->Add({Kind, Owner->Identity.Player, Toss.TargetPlayer});
+        };
         auto Finish = [&](ETossPhase Phase)
         {
             Toss.Phase = Phase;
             Toss.EndStep = Step;
+            switch (Phase)
+            {
+            case ETossPhase::Hit: Emit(ERideInteraction::Hit); break;
+            case ETossPhase::Blocked: Emit(ERideInteraction::Blocked); break;
+            case ETossPhase::OutOfRange: Emit(ERideInteraction::OutOfRange); break;
+            case ETossPhase::Lost: Emit(ERideInteraction::Lost); break;
+            default: checkNoEntry();
+            }
         };
         if (Toss.Phase != ETossPhase::Locked)
         {
@@ -60,31 +73,45 @@ void FBikeInteractions::ResolveTosses(TArrayView<FBikeSimulation*> Bikes, TConst
                 if (Distance < Best)
                 {
                     Best = Distance;
-                    Toss.Target = I;
+                    Toss.TargetPlayer = Bikes[I]->Identity.Player;
+                    Toss.TargetGeneration = Bikes[I]->Identity.Generation;
                     Toss.TargetLife = Other.Life;
                 }
             }
-            if (Toss.Target == INDEX_NONE || Best > TossRange)
+            if (!Toss.TargetPlayer || Best > TossRange)
             {
-                Toss.Range = Toss.Target == INDEX_NONE ? 0. : Best;
-                Toss.Target = INDEX_NONE;
+                Toss.Range = Toss.TargetPlayer ? Best : 0.;
+                Toss.TargetPlayer = 0;
+                Toss.TargetGeneration = Toss.TargetLife = 0;
                 Finish(ETossPhase::OutOfRange);
                 continue;
             }
             Toss.LockStep = Step;
             Toss.Phase = ETossPhase::Locked;
+            Emit(ERideInteraction::Lock);
             Rider.AttackCooldown = 1.5;
         }
-        if (!Toss.Active())
+        if (!Toss.TargetPlayer && !Toss.Active()) continue;
+        // A slot may move while a bottle is flying or still showing feedback.
+        // Never relabel the old recipient with the replacement's seat.
+        FBikeSimulation* Recipient = nullptr;
+        for (auto* Bike : Bikes)
         {
-            continue;
+            if (Bike != Owner && Bike->Identity.Player == Toss.TargetPlayer &&
+                Bike->Identity.Generation == Toss.TargetGeneration && Bike->State.Life == Toss.TargetLife)
+            {
+                Recipient = Bike;
+                break;
+            }
         }
-        if (!Bikes.IsValidIndex(Toss.Target) || Bikes[Toss.Target]->State.Life != Toss.TargetLife)
+        Toss.Target = Recipient ? int32(Recipient->Identity.Seat) - 1 : INDEX_NONE;
+        if (!Toss.Active()) continue;
+        if (!Recipient)
         {
             Finish(ETossPhase::Lost);
             continue;
         }
-        FBikeSimulation& Other = *Bikes[Toss.Target];
+        FBikeSimulation& Other = *Recipient;
         Toss.Marker = FRideBounds(Other.State).Helmet();
         Toss.Range = FVector::Dist(Rider.Position, Other.State.Position);
         if (Other.IsRewinding() || Other.State.IsDown())
@@ -113,6 +140,7 @@ void FBikeInteractions::ResolveTosses(TArrayView<FBikeSimulation*> Bikes, TConst
             Toss.Phase = ETossPhase::Flying;
             Toss.Start = Toss.Location = FRideBounds(Rider).TossHand();
             Toss.ReleaseStep = Step;
+            Emit(ERideInteraction::Release);
             Toss.FlightSteps = 42 + FMath::RoundToInt(36 * Toss.Range / TossRange);
             continue;
         }

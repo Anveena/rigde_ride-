@@ -89,7 +89,9 @@ bool FRidgeRecoveryTest::RunTest(const FString& Parameters)
 
     FBikeSimulation A, B;
     A.Start(0,FVector::ZeroVector);
+    A.SetIdentity({101, 201, 1, 1});
     B.Start(0,FVector(620,180,0));
+    B.SetIdentity({102, 202, 2, 1});
     A.SetCombatModifiers(300,0);
     A.Enqueue({.01,ERideAction::Toss,1});
     A.Enqueue({1.65,ERideAction::Toss,1});

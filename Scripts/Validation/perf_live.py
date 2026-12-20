@@ -15,6 +15,9 @@ from perf_matrix import cpu
 from perf_archive import sha
 
 DATA="Saved/Reports/Tests/Performance"
+# The historical prefix is complete by step 400. All six extra events are
+# strictly beyond the 20 s interrupt, including a reset to leave the obstacle.
+RECOVERY=base.INPUT+"2520,29,1\n2521,29,0\n2522,6,1\n2640,14,1\n2700,14,0\n2880,6,0\n"
 CONTROL=base.INPUT+"".join(f"{1500+i*240},6,{1-i%2}\n" for i in range(40))
 # Keep the old replay byte-for-byte. A separate fixture uses the game's normal
 # reset action to traverse the finite lab repeatedly during the long window.
@@ -30,13 +33,14 @@ def quality(pressure):
     return settings
 
 
-def launch(pkg,dest,seats,pressure,seconds,*,control=False,interrupt=False,cold=False,overhead=False,moving=False,fixture_options=None):
+def launch(pkg,dest,seats,pressure,seconds,*,control=False,interrupt=False,cold=False,overhead=False,moving=False,fixture_options=None,
+           snapshot=False,resume=None):
     dest.mkdir(parents=True)
     if fixture_options:
         opts=fixture_options(dest,seats)
     else:
         for seat in range(1,seats+1):
-            (dest/f"input-{seat}.csv").write_text(MOVING if moving else CONTROL if control else base.INPUT,encoding="ascii")
+            (dest/f"input-{seat}.csv").write_text(RECOVERY if snapshot else MOVING if moving else CONTROL if control else base.INPUT,encoding="ascii")
         opts=base.options(dest,seats)
     if interrupt:
         opts.append("-forcelogflush")
@@ -45,12 +49,22 @@ def launch(pkg,dest,seats,pressure,seconds,*,control=False,interrupt=False,cold=
     args=[str(pkg/"RidgeRide.exe"),*opts,"--resolution","3840x2160","--window_mode","fullscreen",
           "-ResX=3840","-ResY=2160","-fullscreen","-ForceRes","-highdpi","-unattended","-NoSplash","-NoP4",
           "-ExecCmds="+commands,f"-seconds={seconds}",f"-UserDir={dest}",f"-abslog={dest/'game.log'}"]
+    if interrupt or snapshot:
+        # Old G13 probes continue to write positions only. A G17 capture also
+        # publishes the complete two-seat simulation in the isolated UserDir.
+        scratch=dest/"Saved/Temp"
+        scratch.mkdir(parents=True,exist_ok=True)
+        (scratch/"SnapshotProbe.enable").touch(exist_ok=False)
+        args.append("-LogCmds=LogRideSnapshotProbe Verbose")
+        if resume:
+            base.require(snapshot and not interrupt,"restore in a fresh control only")
+            shutil.copyfile(resume,scratch/"resume.pb")
     if cold:
         args.extend(["-ini:Engine:[SystemSettings]:D3D12.PSO.DriverOptimizedDiskCache=1","-LogCmds=LogD3D12RHI Log"])
     if overhead:
         args.append("-LogCmds=LogRideBaseline Verbose")
     save(dest/"launch.json",dict(settings=settings,utc=time.time(),seats=seats,pressure=pressure,control=control,
-        seconds=seconds,interrupt=interrupt,cold=cold,overhead=overhead,moving=moving))
+        seconds=seconds,interrupt=interrupt,cold=cold,overhead=overhead,moving=moving,snapshot=snapshot))
     (dest/"command.txt").write_text(subprocess.list2cmdline(args),encoding="utf8")
     runner=Monitor(dest)
     try:
@@ -116,24 +130,50 @@ def recover(dest):
     data=dest/DATA
     launch_info=read(dest/"launch.json")
     count=launch_info["seats"]
+    snapshots=dest/"Saved/Reports/Tests/Snapshot"
+    if launch_info.get("snapshot") or snapshots.is_dir():
+        data=snapshots
     safe=defaultdict(dict)
     for item in base.read_table(data/"safe.csv"):
         if None not in item.values():
             safe[int(item["step"])][int(item["seat"])]=item
-    index=max(k for k,v in safe.items() if set(v)==set(range(1,count+1)))
+    common={k for k,v in safe.items() if set(v)==set(range(1,count+1))}
+    checkpoint={}
+    if data==snapshots:
+        # Exclude *.pb.tmp and any in-flight safe.csv row. Checkpoints have
+        # unique names and are renamed only after both positions are flushed.
+        files={int(p.stem.split("-")[1]):p for p in data.glob("safe-*.pb")}
+        base.require(files and set(files)<=common,"incomplete snapshot or missing seats")
+        index=max(files)
+        base.require(sorted(files)==list(range(60,index+1,60)),"checkpoint gap")
+        path=files[index]
+        checkpoint=dict(path=path.relative_to(dest).as_posix(),sha256=sha(path),
+                        bytes=path.stat().st_size,checkpoints=len(files))
+    else:
+        index=max(common)
     events=base.read_table(data/"input.csv")
     recorded={p.name:base.read_table(p) for p in dest.glob("input-*.csv")}
     base.require(len(recorded)==count and index>=420,"incomplete recovery")
     for seat in range(1,count+1):
+        expected=recorded[f"input-{seat}.csv"]
+        if launch_info.get("snapshot"):
+            expected=[r for r in expected if int(r["step"])<=index]
         base.require([{k:r[k] for k in ("step","action","value")} for r in events if int(r["seat"])==seat]
-                     ==recorded[f"input-{seat}.csv"],"missing committed input")
+                     ==expected,"missing committed input")
     run=read(dest/"run.json")
     base.require("returncode" not in run and not launch_info["control"],"expected interrupted recording")
     log=(dest/"game.log").read_text(encoding="utf-8-sig",errors="replace")
+    if launch_info.get("snapshot"):
+        base.require(index<2520 and all((dest/path).read_text(encoding="ascii")==RECOVERY for path in recorded),
+                     "snapshot input fixture")
+        build=read(dest.parent/"Package-BuildInfo.json")
+    else:
+        build=read(dest.parent/"probe.json")
     return dict(safe_step=index,positions=safe[index],consumed=events,recorded=recorded,
-        build=read(dest.parent/"probe.json"),origins=base.read_table(data/"start.csv"),
+        build=build,origins=base.read_table(data/"start.csv"),
         queue=[l for l in log.splitlines() if "queue" in l.lower()][-16:],
-        absent=["simulation snapshot G17","partition requests G21","uncommitted tail"],
+        **(dict(snapshot=checkpoint) if checkpoint else {}),
+        absent=([] if checkpoint else ["simulation snapshot G17"])+["partition requests G21","uncommitted tail"],
         wall_s=run["exit"]-run["launch"],cpu=cpu(dest),diagnostic_only=True)
 
 

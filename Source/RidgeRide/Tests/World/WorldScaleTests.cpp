@@ -48,6 +48,7 @@ namespace
                 const double Spacing=Spread ? 480. : (Count==2 ? 380. : 65.);
                 const FVector P(0.,Spacing*(I-(Count-1)*.5),0.);
                 Sim.Start(Origin,P);
+                Sim.SetIdentity({101u + I, 201u + I, 1u + I, 1});
                 Sim.ApplyStart(ERideRig::Bike,P,0.,RideUnits::FromKmh(55.),0.);
                 Sim.Enqueue({Origin+(.5+I)*Dt,ERideAction::Pedal,1});
                 Sim.Enqueue({Origin+(259.5+I)*Dt,ERideAction::Jump,1});

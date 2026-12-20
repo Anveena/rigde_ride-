@@ -292,8 +292,51 @@ bool FBikeInteractions::Separate(FBikeSimulation& A, FBikeSimulation& B)
     return true;
 }
 
-void FBikeInteractions::Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches)
+bool FBikeInteractions::Order(TArrayView<FBikeSimulation*> Bikes)
 {
+    // Check the complete roster before publishing any changes. Compare IDs
+    // directly for the small field so no hash tables are built on the hot path.
+    for (int32 I = 0; I < Bikes.Num(); ++I)
+    {
+        if (!Bikes[I] || !Bikes[I]->Identity.IsValid()) return false;
+        const auto& Id = Bikes[I]->Identity;
+        for (int32 J = 0; J < I; ++J)
+        {
+            const auto& Other = Bikes[J]->Identity;
+            if (Id.Player == Other.Player || Id.Seat == Other.Seat || Id.Equipment == Other.Equipment)
+                return false;
+        }
+    }
+    // Insertion sort is linear when the roster is already in canonical order.
+    for (int32 I = 1; I < Bikes.Num(); ++I)
+    {
+        int32 J = I;
+        while (J && Bikes[J]->Identity.Player < Bikes[J-1]->Identity.Player)
+        {
+            Swap(Bikes[J-1], Bikes[J]);
+            --J;
+        }
+    }
+    return true;
+}
+
+void FBikeInteractions::Resolve(TArrayView<FBikeSimulation*> Riders, TConstArrayView<FRideCapsule> Branches,
+    TArray<FRideInteraction>* Events)
+{
+    // Keep the caller's seat order intact. All phases, including distance ties,
+    // traverse the same player order. A repeated commit must not apply damage twice.
+    TArray<FBikeSimulation*, TInlineAllocator<16>> Bikes;
+    Bikes.Append(Riders.GetData(), Riders.Num());
+    if (Bikes.Num() > 1 && !Order(Bikes)) return;
+    // A paused local trick review can hold one participant while others advance.
+    bool HasNewStep = false;
+    for (const auto* Bike : Bikes)
+    {
+        if (!Bike) return;
+        HasNewStep |= !Bike->StepIndex || Bike->StepIndex != Bike->ResolvedStep;
+    }
+    if (!HasNewStep) return;
+
     // Solid trunks and gate posts stop riders. Thin overhangs are decoration for bikes.
     for (FBikeSimulation* Bike : Bikes)
     {
@@ -329,7 +372,10 @@ void FBikeInteractions::Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayV
         auto& A = *Bikes[I];
         auto& B = *Bikes[J];
         if (A.IsRewinding() || B.IsRewinding()) continue;
-        if (!Separate(A, B) || Pass + 1 != Passes) continue;
+        const bool NewContact = A.State.ContactTime <= 0. || B.State.ContactTime <= 0.;
+        if (!Separate(A, B)) continue;
+        if (Events && NewContact) Events->Add({ERideInteraction::Contact, A.Identity.Player, B.Identity.Player});
+        if (Pass + 1 != Passes) continue;
         // In flight a wheel can touch the bar and torso on opposite sides.
         // Finish settling only that pair instead of sweeping the whole field again.
         if (!A.State.bGrounded || !B.State.bGrounded)
@@ -341,6 +387,7 @@ void FBikeInteractions::Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayV
 
     struct FHit
     {
+        uint64 Attacker;
         FBikeSimulation* Target;
         FVector Direction;
         int32 Tier;
@@ -371,7 +418,7 @@ void FBikeInteractions::Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayV
             Source.bHitConfirmed = true;
             const FVector Direction = FRotator(0, Source.Yaw, 0).RotateVector(FVector(0, Side, 0));
             const double Loss = (20 + 10 * Source.CombatTier) * Rider->Power / Closest->Resistance;
-            Hits.Add({Closest, Direction, Source.CombatTier, Loss});
+            Hits.Add({Rider->Identity.Player, Closest, Direction, Source.CombatTier, Loss});
         }
     }
     // Simultaneous strikes are selected before any stagger can cancel another.
@@ -380,7 +427,9 @@ void FBikeInteractions::Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayV
         if (!Hit.Target->State.IsDown())
         {
             Hit.Target->ReceiveHit(Hit.Direction, Hit.Tier, Hit.Loss);
+            if (Events) Events->Add({ERideInteraction::Strike, Hit.Attacker, Hit.Target->Identity.Player});
         }
     }
-    ResolveTosses(Bikes, Branches);
+    ResolveTosses(Bikes, Branches, Events);
+    for (auto* Bike : Bikes) Bike->ResolvedStep = Bike->StepIndex;
 }

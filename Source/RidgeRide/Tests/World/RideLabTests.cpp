@@ -191,6 +191,7 @@ bool FRideLabFieldTest::RunTest(const FString& Parameters)
         for (int32 I = 0; I < 16; ++I)
         {
             Seats[I].Start(0.,FVector(Setup.StartX(), (I-7.5)*160., 0.));
+            Seats[I].SetIdentity({101u + I, 201u + I, 1u + I, 1});
             Seats[I].Enqueue({0.,ERideAction::Pedal,1});
         }
         for (int32 Tick = 1; Tick <= 120*35; ++Tick)

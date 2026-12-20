@@ -16,7 +16,8 @@ double FVolumeResistance::Integrate(const FContactScene& Scene,const FVector& A,
         Cuts.Add(Span.End);
     }
     Cuts.Sort();
-    double Loss=0., Peak=0.;
+    // Break ties only within the first interval that reaches peak drag.
+    double Loss=0., Peak=0., First=-1.;
     for (int32 I=1;I<Cuts.Num();++I)
     {
         const double L=Cuts[I-1], R=Cuts[I];
@@ -27,7 +28,12 @@ double FVolumeResistance::Integrate(const FContactScene& Scene,const FVector& A,
             if (Span.Start>L || Span.End<R) continue;
             const double Drag=Scene.Materials[Scene.Bodies[Span.Body].Material].DragPerM;
             MaxDrag=FMath::Max(MaxDrag,Drag);
-            if (Drag>Peak) { Peak=Drag; Body=Span.Body; }
+            if (Drag>Peak || (Drag==Peak && First==L && Span.Body!=Body && Scene.ContactBefore(Scene.Bodies[Span.Body],Scene.Bodies[Body])))
+            {
+                First=L;
+                Peak=Drag;
+                Body=Span.Body;
+            }
         }
         Loss+=(R-L)*MaxDrag;
     }
@@ -39,7 +45,7 @@ void FBikeSimulation::ResolveWorldContact()
 #if WITH_DEV_AUTOMATION_TESTS
     if (RideSurface::Probe) return;
 #endif
-    const auto& Scene=FRideWorld::Get().Contacts;
+    const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
     auto& S=State;
     const auto& Prev=PreviousState;
     if (Scene.Bodies.IsEmpty() || S.IsDown() || S.Life!=Prev.Life || S.SnowRecovery>0.) return;

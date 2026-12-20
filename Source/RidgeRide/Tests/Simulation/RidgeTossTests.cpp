@@ -14,8 +14,11 @@ namespace
         FTossReplay(FVector A = FVector(620,180,0), FVector B = FVector(950,-480,0))
         {
             Player.Start(0, FVector::ZeroVector);
+            Player.SetIdentity({101, 201, 1, 1});
             First.Start(0, A);
+            First.SetIdentity({102, 202, 2, 1});
             Second.Start(0, B);
+            Second.SetIdentity({103, 203, 3, 1});
             Player.Enqueue({.01, ERideAction::Toss, 1});
             Player.Enqueue({.13, ERideAction::Toss, 1});
             Player.Enqueue({.55, ERideAction::Toss, 1});

@@ -32,6 +32,7 @@ bool FContactClockTest::RunTest(const FString&)
             auto& Sim=Riders[Seat];
             Bikes.Add(&Sim);
             Sim.Start(Origin,FVector::ZeroVector);
+            Sim.SetIdentity({101u + Seat, 201u + Seat, 1u + Seat, 1});
             Sim.ApplyStart(ERideRig::Bike,FVector::ZeroVector,0.,RideUnits::FromKmh(55.),Seats==2?(Seat?190.:-190.):0.);
             Sim.Enqueue({Origin+.5*Step,ERideAction::Pedal,1});
             Sim.Enqueue({Origin+259.5*Step,ERideAction::Jump,1});
@@ -92,6 +93,8 @@ bool FContactClockTest::RunTest(const FString&)
     TArray<FBikeSimulation> Pair;
     Pair.SetNum(2);
     TArray<FBikeSimulation*> Bikes{&Pair[0],&Pair[1]};
+    Pair[0].SetIdentity({101, 201, 1, 1});
+    Pair[1].SetIdentity({102, 202, 2, 1});
     FVector Resolved[2];
     for (int32 Attempt=0;Attempt<2;++Attempt)
     {

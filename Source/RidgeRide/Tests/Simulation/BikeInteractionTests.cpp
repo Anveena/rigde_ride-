@@ -15,7 +15,9 @@ namespace
         FPairReplay(double X, double Y)
         {
             A.Start(0, FVector::ZeroVector);
+            A.SetIdentity({101, 201, 1, 1});
             B.Start(0, FVector(X, Y, 0));
+            B.SetIdentity({102, 202, 2, 1});
         }
 
         void Advance(double Time)
@@ -216,6 +218,7 @@ bool FRidgeContactGridTest::RunTest(const FString& Parameters)
             const double Y = (Pair - 3.5) * 500;
             const double Gap = Pair < 4 ? 92. : 55.;
             Seats[Index].Start(0, FVector(0, Y + (bOdd ? Gap : 0.), 0));
+            Seats[Index].SetIdentity({101u + Index, 201u + Index, 1u + Index, 1});
             if (Pair < 4)
             {
                 Seats[Index].Enqueue({.01, bOdd ? ERideAction::AttackLeft : ERideAction::AttackRight, 1});

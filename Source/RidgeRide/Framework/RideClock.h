@@ -52,6 +52,7 @@ public:
     double AdvanceStep() { return Origin + ++Index * StepSeconds; }
 
 private:
+    friend class FRideSnapshot;
     void ChangeRate(double Now, double NewRate)
     {
         SimAnchor = InputTime(Now);

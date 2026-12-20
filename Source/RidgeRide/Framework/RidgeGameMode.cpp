@@ -2,6 +2,7 @@
 #include "Debug/RideBaseline.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/Integration/RideInputFixture.h"
+#include "Tests/Integration/SnapshotProbe.h"
 #endif
 #include "World/Environment/ObjectDisplay.h"
 #include "Simulation/Common/RideUnits.h"
@@ -9,6 +10,7 @@
 #include "Launch/RidgeLaunch.h"
 
 #include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
@@ -149,6 +151,9 @@ void ARidgeGameMode::BeginRidePrototype()
 #if WITH_DEV_AUTOMATION_TESTS
     RideBaseline::Ready(Viewport,ObjectActors.Num(),ObjectDisplay::Count(ObjectActors));
     FRideInputFixture::Start(Viewport,RideStartCycles);
+    TArray<FBikeSimulation*,TInlineAllocator<16>> Participants;
+    for (const auto& Rider : Riders) if (Rider.IsValid()) Participants.Add(&Rider->GetSimulation());
+    FSnapshotProbe::Start(Participants,Clock,RideStartCycles);
 #endif
 }
 
@@ -265,12 +270,23 @@ void ARidgeGameMode::AdvanceRiders(double Time, TArrayView<FBikeSimulation*> Bik
     for (const auto& Rider : Riders) Rider->AdvanceSimulation(Time);
     Nearby.Reset();
     Nearby.Append(Branches);
-    for (const auto* Bike : Bikes) RideSurface::Nearby(Bike->GetState().Position, Nearby);
-    FBikeInteractions::Resolve(Bikes, Nearby);
+    if (RideSurface::Mountain())
+    {
+        TArray<FBikeSimulation*,TInlineAllocator<16>> Ordered;
+        Ordered.Append(Bikes.GetData(),Bikes.Num());
+        if (!ensure(FBikeInteractions::Order(Ordered))) return;
+        for (const auto* Bike : Ordered) RideSurface::Nearby(Bike->GetState().Position, Nearby);
+    }
+    TArray<FRideInteraction>* Audit=nullptr;
+#if WITH_DEV_AUTOMATION_TESTS
+    Audit=FSnapshotProbe::BeginStep();
+#endif
+    FBikeInteractions::Resolve(Bikes,Nearby,Audit);
     for (int32 Seat=0;Seat<FMath::Min(Traces.Num(),Bikes.Num());++Seat)
         Traces[Seat].Capture(*Bikes[Seat]);
 #if WITH_DEV_AUTOMATION_TESTS
     RideBaseline::EndStep(Bikes);
+    FSnapshotProbe::Step(Bikes,Clock);
 #endif
 
     for (int32 Seat = 0; Seat < FMath::Min(Traces.Num(), Bikes.Num()); ++Seat)
@@ -291,7 +307,9 @@ bool ARidgeGameMode::IsThreatened(const ARidgeBike* Target) const
         {
             const FRideState& Attacker = Other->GetBikeState();
             const auto& Toss = Attacker.Toss;
-            if (Toss.Active() && Riders.IsValidIndex(Toss.Target) && Riders[Toss.Target].Get() == Target)
+            const auto& Id=Target->GetSimulation().GetIdentity();
+            if (Toss.Active() && Toss.TargetPlayer==Id.Player && Toss.TargetGeneration==Id.Generation &&
+                Toss.TargetLife==Target->GetBikeState().Life)
             {
                 return true;
             }
@@ -335,6 +353,13 @@ void ARidgeGameMode::RestartPlayer(AController* NewPlayer)
     RestartPlayerAtTransform(NewPlayer, FTransform(Start));
     if (ARidgeBike* Bike = Cast<ARidgeBike>(NewPlayer->GetPawn()))
     {
+        const auto* PC=Cast<APlayerController>(NewPlayer);
+        const auto* Local=PC ? PC->GetLocalPlayer() : nullptr;
+        const int32 Guest=Local ? Local->GetLocalPlayerIndex() : INDEX_NONE;
+        if (!ensure(Guest==0 || Guest==1)) return;
+        // Bind once to a logical guest, independent of actor creation or later view order.
+        const uint64 Key=Guest==0 ? 101 : 102;
+        Bike->GetSimulation().SetIdentity({Key,1000+Key,uint32(Guest+1),++GuestGeneration[Guest]});
         Riders.AddUnique(Bike);
         Bike->AddTickPrerequisiteActor(this);
         if (FRidgeLaunch::Get().LabTools() && Clock.Running()) SetPractice(RidePractice::ELayout::Free);

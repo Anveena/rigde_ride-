@@ -95,7 +95,9 @@ bool FRideLabRewindContactTest::RunTest(const FString& Parameters)
     {
         FBikeSimulation Rear, Lead;
         Rear.Start(0., FVector(End - 385., Y, 0.));
+        Rear.SetIdentity({101, 201, 1, 1});
         Lead.Start(0., FVector(End - 25., Y, 0.));
+        Lead.SetIdentity({102, 202, 2, 1});
         FBikeSimulation* Pair[] = {&Rear, &Lead};
         Rear.Enqueue({0., ERideAction::Pedal, 1.f});
         auto Advance = [&]
@@ -168,7 +170,9 @@ bool FRideLabObliqueRewindTest::RunTest(const FString& Parameters)
         // the end stop and pivots. Each boundary can block a different rider.
         FBikeSimulation Pivot, Ghost;
         Pivot.Start(0., FVector(End-250., Side*(Edge-Across), 0.));
+        Pivot.SetIdentity({101, 201, 1, 1});
         Ghost.Start(0., FVector(End-Along, Side*Edge, 0.));
+        Ghost.SetIdentity({102, 202, 2, 1});
         FBikeSimulation* Seats[] = {&Pivot, &Ghost};
         Ghost.Enqueue({0., ERideAction::Rewind, 1.f});
         Pivot.Enqueue({0., ERideAction::Pedal, 1.f});
@@ -220,6 +224,8 @@ bool FRideLabCrossJumpTest::RunTest(const FString& Parameters)
     for (double Charge : {.36, .24, .12})
     {
         FBikeSimulation Left, Right;
+        Left.SetIdentity({101, 201, 1, 1});
+        Right.SetIdentity({102, 202, 2, 1});
         FBikeSimulation* Seats[] = {&Left, &Right};
         for (auto* Bike : Seats)
         {
@@ -290,7 +296,9 @@ bool FRideLabShoulderLanding::RunTest(const FString& Parameters)
         FBikeSimulation Outer, Jumper;
         FBikeSimulation* Pair[] = {&Outer, &Jumper};
         Outer.Start(0., FVector(RideLab::FirstStraight + 500. + Offset, Side*Edge, 0.));
+        Outer.SetIdentity({101, 201, 1, 1});
         Jumper.Start(0., FVector(RideLab::FirstStraight + 500., Side*(Edge-Lane), 0.));
+        Jumper.SetIdentity({102, 202, 2, 1});
         for (auto* Bike : Pair) Bike->Enqueue({0., ERideAction::Pedal, 1.f});
         Jumper.Enqueue({2.1, ERideAction::Steer, Side});
         Jumper.Enqueue({2.3, ERideAction::Steer, 0.f});

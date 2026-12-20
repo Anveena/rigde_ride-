@@ -1,5 +1,14 @@
 #include "ContactScene.h"
 #include "Debug/RideBaseline.h"
+#include <atomic>
+
+uint64 FContactScene::FResidency::Next()
+{
+    static std::atomic<uint64> Serial{1};
+    const uint64 SerialNumber=Serial.fetch_add(1,std::memory_order_relaxed);
+    checkf(SerialNumber,TEXT("Contact generation exhausted"));
+    return SerialNumber;
+}
 
 namespace
 {
@@ -129,6 +138,20 @@ void FContactScene::Candidates(const FBox& Region,EContactRole Role,TArray<int32
     }
 }
 
+// Compare length-prefixed, case-folded ASCII keys. Numeric hashes are
+// identity tokens and do not preserve the canonical order of named instances.
+bool FContactScene::ContactBefore(const FContactBody& X,const FContactBody& Y) const
+{
+    if (X.Id==Y.Id) return X.PartId<Y.PartId;
+    const auto* XOffset=Instances.Find(X.Id);
+    const auto* YOffset=Instances.Find(Y.Id);
+    if (!XOffset || !YOffset) return XOffset || (!YOffset && X.Id<Y.Id);
+    const auto* XKey=Labels.GetData()+*XOffset;
+    const auto* YKey=Labels.GetData()+*YOffset;
+    const int32 XLength=FCStringAnsi::Strlen(XKey), YLength=FCStringAnsi::Strlen(YKey);
+    return XLength!=YLength ? XLength<YLength : FCStringAnsi::Stricmp(XKey,YKey)<0;
+}
+
 int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradient,FSupportCursor* Cursor) const
 {
     // The caller supplies an upper bound from the current wheel or board.
@@ -136,7 +159,7 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
     int32 Found=INDEX_NONE;
     const FIntPoint Fine(FMath::FloorToInt32(P.X/TileSize),FMath::FloorToInt32(P.Y/TileSize));
     TConstArrayView<int32> List;
-    if (Cursor && Cursor->Scene==this && Cursor->Key==Fine)
+    if (Cursor && Cursor->Generation==Generation() && Cursor->Key==Fine)
     {
         RIDGE_COUNT(CacheHits,1);
         List=Cursor->List;
@@ -152,7 +175,7 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
         if (Cursor)
         {
             RIDGE_COUNT(CacheMisses,1);
-            Cursor->Scene=this;
+            Cursor->Generation=Generation();
             Cursor->Key=Fine;
             Cursor->List=List;
         }
@@ -161,7 +184,10 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
     for (int32 I : List)
     {
         const auto& Body=Bodies[I];
-        if (Body.Role!=EContactRole::Support || Body.Bounds.Min.Z>P.Z || Body.Bounds.Max.Z<=Height) continue;
+        if (Body.Role!=EContactRole::Support || Body.Bounds.Min.Z>P.Z || Body.Bounds.Max.Z<Height) continue;
+        // Keep the terrain on an exact tie. Between bodies use G15 keys, leaving
+        // triangle traversal within a single immutable mesh unchanged.
+        if (Body.Bounds.Max.Z==Height && (Found==INDEX_NONE || !ContactBefore(Body,Bodies[Found]))) continue;
         // Same conservative margin as IndexSupport, including triangle edge tolerance.
         const auto& B=Body.Bounds;
         const double MX=(B.Max.X-B.Min.X)*3.e-7+1.e-6;
@@ -178,7 +204,7 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
             const double S=((P-A)^V).Z/N.Z, T=(U^(P-A)).Z/N.Z;
             if (S< -1.e-7 || T< -1.e-7 || S+T>1.0000001) continue;
             const double Z=A.Z+U.Z*S+V.Z*T;
-            if (Z>Height && Z<=P.Z)
+            if (Z<=P.Z && (Z>Height || (Z==Height && Found!=INDEX_NONE && ContactBefore(Body,Bodies[Found]))))
             {
                 Height=Z;
                 Gradient=FVector2D(-N.X/N.Z,-N.Y/N.Z);
@@ -219,7 +245,8 @@ FWorldHit FContactScene::Sweep(const FVector& Start, const FVector& End, double 
                 if (Closing<=1.e-7) break;
                 if (Distance<=Radius+.001)
                 {
-                    Hit={I,T,Normal,Point};
+                    if (T<Hit.Time || Hit.Body==INDEX_NONE || !ContactBefore(Bodies[Hit.Body],Body))
+                        Hit={I,T,Normal,Point};
                     break;
                 }
                 T+=(Distance-Radius)/Closing;
