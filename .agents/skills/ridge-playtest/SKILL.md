@@ -153,6 +153,23 @@ if ($LASTEXITCODE -ne $measured -or $measured) { throw "Check G25 result, code $
 - curve.csv 以末席就绪为零。每 50 ms 后采集一次 Win32 进程读计数和工作集、PDH GPU Process Memory 本地使用量，保留实际采样时刻。read_mib 为最后采样的累计传输量，含缓存与非模型读取，read_to_ready_mib 按各边界前最近样本作差，Swap 起点取目录日志。peak_mib 取工作集峰值计数，gpu_mib 是采样峰值，短峰可能漏记。逐进程查 process.csv、counter-errors.json、CPU 记录与原始命令，回收另核对 INT-04。
 - 由 [G13](../ridge-performance/SKILL.md#同版与跨版) 复算 summary.csv、pairs.json 和 decisions.json。首个可用预览沿用首帧容差。读取量、显存和换装窗口最大值单列。代码位 1 为功能失败，2 为超限，4 为缺测，8 为波动待验。保留原失败位与逐项判定。
 
+## 比赛空间与路线
+
+RACE-02 使用与源码匹配的 Win64 Development 完整包。先核对[构建与版本](../ridge-build-delivery/SKILL.md)和[查询基线](../ridge-contact-qa/SKILL.md#统一世界空间查询)。下面的 $id 每次换新，$pkg 和 $py 沿用步内输入小节。样本在独立 UserDir 内使用 CollisionLab 平面与[隔离接触几何](../../../Source/RidgeRide/Tests/World/CourseFixture.h)，不改打包清单。
+
+~~~powershell
+$out = "$PWD/Saved/Reports/Tests/WorldData/G26/$id"
+& $py -I -B -X utf8 -u Scripts/Validation/test_course.py $pkg $out
+if ($LASTEXITCODE) { throw 'Course replay failed' }
+& $py -I -B -X utf8 -u Scripts/Validation/test_course.py verify $out
+if ($LASTEXITCODE) { throw 'Course reference comparison failed' }
+~~~
+
+- [样本生成器](../../../Scripts/Validation/course_fixture.py)可单独传一个新目录。Input 中 space.pb 为有向路线和 16 个发车位，controls.pb 为[可控输入](../../../Source/RidgeRide/Tests/World/RaceDriver.h)，replay.pb 是逐步几何轨迹。expected.pb 按[独立预期](../../../Scripts/Validation/course_tracks.py)手写，不交给程序。检查 rejected.txt 的 12 类离线负例。
+- Run/game.log 应有 Controls 和 Geometry 各一次 Success。检查两个赛局的 128 条 CourseInput，按玩家键、代次、装备和消费步核对时间与动作。驱动只给当前步的输入，调用方按正常路径入队。跨局和换代拒绝，同步重试不推进读游标。各席独立跑六步，不能据此声称已经在正式循环创建 16 席。
+- 核对两次 CourseGeometry 的世界、版本及接触摘要，11 条 CourseReject 和缺区、过期、空图、无赛事断言。Run/Saved/Temp/Course 的 forward 与 reverse 各有 9,616 行采样和一份 graph.csv 后缀的转向表。按[空间契约](../../../Docs/Engineering/Architecture/地图接入与试错记录.md#比赛空间契约)穷举路径与线段，比对 G20 全量命中、层、材质、障碍和区域。第 240 步第 1、2 席平面坐标相同，桥下可见前方障碍，桥面为木材。第 3 至 5 席依次经过支路、切弯和离线重入。
+- 对照 forward-events.csv 与 reverse-events.csv 的 18 条到面记录，含 2 条逆向、3 条界外。按步号和玩家键排序仅为复算。游戏未产出记录时查原始日志，首次差异按玩家、步号、线段与交点定位，保留失败目录后另开批次。verify 仅重算存量几何结果。正式判定、积分、清理与重赛另按 RACE-01 验收。
+
 ## 专项练习
 
 - 在 [StylePark](../../../Docs/Maps/StylePark/StylePark.md) 分别测主动跳、自然离地、中断、连续收招和双人计分。按[输入表](../../../Docs/Game/花式输入与体能.md)核对动作 ID、时序和落地。混合坡用 V 或十字键上换装，十字键下倒带。确认切换只影响本席，保留速度、体力、分数并重查支撑。

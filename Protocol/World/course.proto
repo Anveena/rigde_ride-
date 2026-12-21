@@ -1,0 +1,80 @@
+syntax = "proto2";
+package ridge.course;
+import "Input/ride.proto";
+
+// Optional standalone course. World-instance keys are bound at load, never baked.
+// UE XYZ centimetres, Z up. Boxes and the finite vertical gate are closed.
+message Point { required double x = 1; required double y = 2; required double z = 3; }
+message Box { required Point lo = 1; required Point hi = 2; }
+message Grid { required uint32 seat = 1; required Point feet = 2; required double yaw_deg = 3; }
+message Gate {
+  required Point center = 1;
+  required Point normal = 2; // horizontal, points forward
+  required double width_cm = 3;
+  required double height_cm = 4;
+}
+message Node { required uint32 id = 1; required Point point = 2; required uint32 level = 3; }
+message Edge {
+  required uint32 id = 1;
+  required uint32 source = 2;
+  required uint32 target = 3;
+  required double width_cm = 4;
+  optional bool connector = 5 [default = false]; // explicit change of level
+}
+message Graph {
+  required uint32 origin = 1;
+  required uint32 terminal = 2;
+  repeated Node nodes = 3;
+  repeated Edge edges = 4;
+}
+message Zone {
+  enum Kind { TAKEOFF = 1; LANDING = 2; RESTRICTED = 3; }
+  required uint32 id = 1;
+  required Kind kind = 2;
+  required Box bounds = 3;
+}
+message Anchor { required uint32 id = 1; required Point feet = 2; }
+message Layout {
+  required Box start = 1;
+  repeated Grid grid = 2;
+  repeated Gate finishes = 3; // exactly one, repeated so duplicates cannot merge
+  optional Graph graph = 4;
+  repeated Zone zones = 5;
+  repeated Anchor recovery = 6;
+}
+message Space {
+  required uint32 major = 1;
+  required fixed64 revision = 2;
+  optional Layout layout = 3; // absent on free terrain
+}
+message Driver { required uint64 race = 1; repeated Control controls = 2; }
+message Control {
+  required uint64 player = 1;
+  required uint64 equipment = 2;
+  required uint32 seat = 3;
+  required uint32 generation = 4;
+  repeated ridge.input.Event events = 5;
+}
+
+// Independent geometry traces, never an input override for the simulation.
+message Sample { required uint64 step = 1; required Point point = 2; }
+message Track { required uint64 player = 1; required uint32 generation = 2; repeated Sample samples = 3; }
+message Replay {
+  required uint64 race = 1;
+  required fixed64 revision = 2;
+  repeated Track tracks = 3;
+}
+message Passage {
+  required uint64 player = 1;
+  required uint32 generation = 2;
+  required uint64 step = 3;
+  required double fraction = 4;
+  required sint32 direction = 5;
+  required Point point = 6;
+  required bool inside = 7;
+}
+message Crossings {
+  required uint64 race = 1;
+  required fixed64 revision = 2;
+  repeated Passage events = 3;
+}
