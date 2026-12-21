@@ -37,9 +37,6 @@ class SRidgeLoadout : public SLeafWidget
         View = Menu;
         Live = InLive;
         Atlas = InAtlas;
-        if (Menu->GetSelection(0).CardFocus != INDEX_NONE || Menu->GetSelection(1).CardFocus != INDEX_NONE)
-            Sheet.Reset(LoadObject<UTexture2D>(
-                nullptr, TEXT("/Game/RidgeRide/UI/Selection/Turntables/T_LoadoutCards.T_LoadoutCards")));
     }
 
     FVector2D ComputeDesiredSize(float) const override
@@ -172,12 +169,12 @@ class SRidgeLoadout : public SLeafWidget
             if (Focus) C.Box(Top - V(4, 4), Size + V(8, 8), Orange, 7);
             C.Box(Top, Size, RGB(0x13171e), 5);
             C.Fade(Top, V(W, H), RGB(Focus ? 0xffffff : 0x949ba4), RGB(Focus ? 0xc6cbd3 : 0x656b75));
-            if (Sheet)
+            if (auto* Sheet = View->CardSheet(Seat))
             {
                 const int32 Slot = Pick.CardSlot();
                 FSlateBrush Image;
                 Image.DrawAs = ESlateBrushDrawType::Image;
-                Image.SetResourceObject(Sheet.Get());
+                Image.SetResourceObject(Sheet);
                 const V UV(float(Slot % 8) / 8, float(Slot / 8) / 9);
                 Image.SetUVRegion(FBox2f(UV, UV + V(1.f / 8, 1.f / 9)));
                 Draw::MakeBox(C.List, C.Layer++, C.At(Top + V(6, 3.375f), V(W - 12, H - 6.75f)), &Image, Normal, White);
@@ -353,19 +350,21 @@ class SRidgeLoadout : public SLeafWidget
                             : BoardAxes,
                     Split);
         }
-        const bool Missing = !Rider && !View->HasEquipmentPreview(Seat);
+        const bool Missing = View->PreviewFailed[Seat];
         const bool Waiting = Ready && !View->CanStartRide();
         const V Action = Split ? V(X - (Mouse ? 94 : 65), 902) : V(144, 950);
         if (Item.bDisplayOnly || Missing || Waiting)
         {
             C.Text({Split ? X : 247.f, Action.Y},
                    Item.bDisplayOnly ? TEXT("仅车架，无法参赛")
-                   : Missing         ? TEXT("模型未加载，请切换")
+                   : Missing         ? TEXT("预览不可用，骑行使用代理")
                                      : TEXT("已就绪，等待另一位玩家"),
                    Split ? 20 : 17, Orange);
         }
         else
             C.Confirm(Action, Device);
+        if (!Missing && !View->GetLivePreview(Seat, Rider))
+            C.Text({Split ? (Seat ? 1250.f : 670.f) : 1220.f, 540}, TEXT("正在加载…"), 18);
         if (View->GetLivePreview(Seat, Rider))
         {
             const V Hint = Split ? V(X - 93, 976) : V(424, 950);
@@ -463,7 +462,6 @@ class SRidgeLoadout : public SLeafWidget
     TWeakObjectPtr<URidgeViewport> View;
     const FSlateBrush* Live = nullptr;
     const FSlateBrush* Atlas = nullptr;
-    TStrongObjectPtr<UTexture2D> Sheet;
 };
 
 TSharedRef<SWidget> SRidgeFrontEnd::MakeLoadout()

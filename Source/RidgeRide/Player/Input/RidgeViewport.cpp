@@ -12,6 +12,7 @@
 #include "HAL/IConsoleManager.h"
 #include "InputKeyEventArgs.h"
 #include "Vehicles/Bike/RidgeBike.h"
+#include "Vehicles/Bike/RideDisplay.h"
 #include "Framework/RidgeGameMode.h"
 #include "UI/Selection/RidgeModelPreview.h"
 
@@ -87,6 +88,7 @@ void URidgeViewport::Init(FWorldContext& WorldContext, UGameInstance* OwningGame
 
 void URidgeViewport::DetachViewportClient()
 {
+    Assets.Reset();
     Travel.Shutdown();
     CloseFrontEnd();
     IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().Remove(ConnectionHandle);
@@ -104,11 +106,18 @@ void URidgeViewport::LostFocus(FViewport* InViewport)
     Super::LostFocus(InViewport);
 }
 
+void URidgeViewport::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
+{
+    Super::Draw(InViewport, SceneCanvas);
+    if (!FrontEnd && InitialDraws > 0) --InitialDraws;
+}
+
 void URidgeViewport::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     Travel.Pump(*this);
     if (Travel.Busy()) return;
+    PumpAssets();
     if (!FrontEnd || Page != ERidgeMenuPage::Selection)
     {
         return;
@@ -549,7 +558,7 @@ void URidgeViewport::OnDeviceConnection(EInputDeviceConnectionState State, FPlat
             Selections[Seat].Stage = Selections[Seat].Rig == ERideRig::Bike ? ERidgeSelectionStage::Bike : ERidgeSelectionStage::Snow;
         }
         ClearInput(Seat);
-        if (FrontEnd && Seats.PadConnected(Seat))
+        if (FrontEnd)
         {
             UpdatePreview(Seat);
         }
@@ -570,6 +579,7 @@ void URidgeViewport::BeginFrontEnd()
     {
         return;
     }
+    if (!Assets || Assets->Epoch() != FRideTravel::WorldId()) BeginAssets(FRideTravel::WorldId(), false);
     Page = ERidgeMenuPage::Title;
     SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
     if (APlayerController* Controller = GetWorld()->GetFirstPlayerController())
@@ -577,6 +587,7 @@ void URidgeViewport::BeginFrontEnd()
         Controller->SetShowMouseCursor(true);
     }
     UpdatePreview(0);
+    Assets->Pump();
     FrontEnd = SNew(SRidgeFrontEnd, this);
     AddViewportWidgetContent(FrontEnd.ToSharedRef(), 20);
     FSlateApplication::Get().SetAllUserFocusToGameViewport();
@@ -589,6 +600,7 @@ void URidgeViewport::CloseFrontEnd()
         RemoveViewportWidgetContent(FrontEnd.ToSharedRef());
         FrontEnd.Reset();
     }
+    for (int32 Seat = 0; Seat < SeatCount; ++Seat) PreviewReady[Seat] = PreviewFailed[Seat] = false;
     for (auto& Texture : PreviewTextures)
     {
         Texture = nullptr;
@@ -635,28 +647,186 @@ void URidgeViewport::RefreshFrontEnd()
     }
 }
 
+void URidgeViewport::BeginAssets(uint64 Epoch, bool Partition)
+{
+    uint64 Usage, Budget;
+    const auto Limits = FRideMemoryBudget::Measure(Usage, Budget);
+    Assets.Reset();
+    Assets = MakeShared<RideAssets::FPool>(Epoch, Partition ? FRideMemoryBudget::GearShare(Usage, Budget) : Limits);
+    for (int32 Seat = 0; Seat < SeatCount; ++Seat)
+    {
+        Tickets[Seat] = {};
+        Applied[Seat][0] = Applied[Seat][1] = {};
+    }
+}
+
+void URidgeViewport::PrimeTravelAssets(uint64 Epoch, int32 Players, bool Partition)
+{
+    BeginAssets(Epoch, Partition);
+    if (!Players)
+    {
+        Page = ERidgeMenuPage::Title;
+        UpdatePreview(0);
+    }
+    for (int32 Seat = 0; Seat < Players; ++Seat)
+    {
+        const auto& Choice = Selections[Seat];
+        Tickets[Seat] = Assets->Ride(Seat, RidgeCatalog::At(ERidgeKind::Rider, Choice.Rider),
+            RidgeCatalog::At(ERidgeKind::Bike, Choice.Bike), Choice.Rig == ERideRig::Bike ? nullptr : &Choice.EquipmentItem(),
+            true, FVector::ZeroVector, {});
+    }
+    Assets->PrimeTravel();
+}
+
+void URidgeViewport::DropPreview(int32 Seat)
+{
+    if (Assets) Assets->Drop(Seat);
+    LivePreviews[Seat].Reset();
+    PreviewTextures[2*Seat] = PreviewTextures[2*Seat+1] = nullptr;
+    PreviewReady[Seat] = PreviewFailed[Seat] = false;
+    Tickets[Seat] = {};
+}
+
 void URidgeViewport::UpdatePreview(int32 Seat)
 {
-    const FRidgeSelection& Selection = Selections[Seat];
-    const bool bSelection = Page == ERidgeMenuPage::Selection;
-    const FRidgeChoice Rider = GetRidgeChoice(true, Selection.Rider);
-    const FRidgeChoice Equipment = bSelection ? Selection.EquipmentChoice() : Selection.HomeBike();
-    PreviewTextures[Seat * 2] = bSelection && !Rider.PreviewPath.IsEmpty() ? LoadObject<UTexture2D>(nullptr, *Rider.PreviewPath) : nullptr;
-    PreviewTextures[Seat * 2 + 1] = Equipment.PreviewPath.IsEmpty() ? nullptr : LoadObject<UTexture2D>(nullptr, *Equipment.PreviewPath);
-    auto& Preview = LivePreviews[Seat];
-    if (bSelection && IsSeatConnected(Seat))
+    using namespace RideAssets;
+    const auto& Choice = Selections[Seat];
+    const bool Room = Page == ERidgeMenuPage::Selection;
+    if (!Assets || (Seat && (!Room || !bDualRide)) || (Room && !IsSeatConnected(Seat)))
     {
-        if (!Preview)
-        {
-            Preview = MakeShared<FRidgeModelPreview>();
-        }
-        const bool bRider = Selection.Stage == ERidgeSelectionStage::Rider;
-        if (!Preview->SetLoadout(Rider.ModelId, bRider ? FString() : Equipment.ModelId, bDualRide))
-        {
-            Preview.Reset();
-        }
+        DropPreview(Seat);
+        return;
     }
+    FRequest Request;
+    Request.Room = Room;
+    if (Room)
+    {
+        const auto& Rider = RidgeCatalog::At(ERidgeKind::Rider, Choice.Rider);
+        Request.Selection = Rider.Id;
+        Request.Needs.Add({Rider.Mesh, EKind::Body});
+        Request.Needs.Add({Floor, EKind::Material});
+        Request.Needs.Add({Wall, EKind::Material});
+        if (Choice.Stage == ERidgeSelectionStage::Rider)
+        {
+            Request.Needs.Add({Rider.Idle, EKind::Animation});
+            Request.Needs.Add({Rider.IdleAccent, EKind::Animation});
+            Request.Needs.Add({Rider.Atlas, EKind::Texture});
+        }
+        else
+        {
+            const auto& Equipment = Choice.EquipmentItem();
+            Request.Selection += TEXT("/") + Equipment.Id;
+            Request.Bike = RidgeCatalog::At(ERidgeKind::Bike, Choice.Bike).Id;
+            Request.Needs.Add({Equipment.Mesh, EKind::Equipment});
+            if (!Equipment.Atlas.IsEmpty()) Request.Needs.Add({Equipment.Atlas, EKind::Texture});
+            // Retain the confirmed bike while browsing the reserve rig.
+            if (Choice.Rig != ERideRig::Bike)
+                Request.Needs.Add({RidgeCatalog::At(ERidgeKind::Bike, Choice.Bike).Mesh, EKind::Equipment, true});
+        }
+        if (Choice.CardFocus != INDEX_NONE) Request.Needs.Add({Cards, EKind::Texture});
+    }
+    else
+    {
+        const auto Cover = Choice.HomeBike();
+        Request.Selection = Cover.ModelId;
+        Request.Needs.Add({Cover.PreviewPath, EKind::Texture});
+    }
+    const auto Ticket = Assets->Select(Seat, MoveTemp(Request));
+    if (Tickets[Seat] == Ticket) return;
+    Tickets[Seat] = Ticket;
+    PreviewReady[Seat] = PreviewFailed[Seat] = false;
+    PreviewTextures[2*Seat] = PreviewTextures[2*Seat+1] = nullptr;
+    // Card focus changes the texture demand, not the scene or the orbit.
+    if (LivePreviews[Seat] && (!Room || !LivePreviews[Seat]->MatchesLoadout(
+        RidgeCatalog::At(ERidgeKind::Rider, Choice.Rider).Id,
+        Choice.Stage == ERidgeSelectionStage::Rider ? FString() : Choice.EquipmentItem().Id, bDualRide)))
+        LivePreviews[Seat].Reset();
     Orbits[Seat].bDirty = true;
+}
+
+UTexture2D* URidgeViewport::CardSheet(int32 Seat) const
+{
+    return Assets ? Cast<UTexture2D>(Assets->Get(Tickets[Seat], RideAssets::Cards)) : nullptr;
+}
+
+UObject* URidgeViewport::RideMesh(int32 Seat, const FRidgeItem& Item) const
+{
+    return !FrontEnd && Assets && Seat >= 0 && Seat < SeatCount && Tickets[Seat].World == FRideTravel::WorldId()
+        ? Assets->Get(Tickets[Seat], Item.Mesh) : nullptr;
+}
+
+void URidgeViewport::PumpAssets()
+{
+    if (!Assets) return;
+    // Let the preassembled proxies draw first. Keep optional imports out of
+    // the initial render allocations, then expand only one root at a time.
+    // Already prefetched assets are polled immediately, even with a zero limit.
+    Assets->Pump(FrontEnd ? 12 : (InitialDraws ? 0 : 1));
+    bool Changed = false;
+    for (int32 Seat = 0; Seat < (bDualRide ? SeatCount : 1); ++Seat)
+    {
+        const auto Ticket = Tickets[Seat];
+        if (!Ticket.Generation || Ticket.World != FRideTravel::WorldId()) continue;
+        const auto& Choice = Selections[Seat];
+        if (!FrontEnd)
+        {
+            auto* Bike = FindBike(Seat);
+            if (!Bike) continue;
+            const bool Held = RideDisplay::Defer(*Bike);
+            const auto Rig = Bike->GetBikeState().Rig;
+            const auto* Equipment = Rig == ERideRig::Bike ? &RidgeCatalog::At(ERidgeKind::Bike, Choice.Bike)
+                : Rig == Choice.Rig ? &Choice.EquipmentItem() : nullptr;
+            const FRidgeItem* Items[] = {&RidgeCatalog::At(ERidgeKind::Rider, Choice.Rider), Equipment};
+            for (int32 I = 0; I < 2; ++I)
+            {
+                auto& Last = Applied[Seat][I];
+                const auto* Item = Items[I];
+                if (!Item) { Last = {}; continue; }
+                UObject* Mesh = Held ? nullptr : RideMesh(Seat, *Item);
+                if (Last.Item == Item && Last.Mesh.Get() == Mesh) continue;
+                if (RideDisplay::Apply(*Bike, *Item, Mesh) && I == 1)
+                {
+                    FVector2D Size;
+                    GetViewportSize(Size);
+                    UE_LOG(LogTemp, Display, TEXT("GearView seat=%d step=%llu width=%.0f height=%.0f"),
+                        Seat+1, Bike->DisplayStep(), Size.X, Size.Y);
+                }
+                Last.Item = Item;
+                Last.Mesh = Mesh;
+            }
+            continue;
+        }
+        if (PreviewFailed[Seat] || PreviewReady[Seat]) continue;
+        const bool Room = Page == ERidgeMenuPage::Selection;
+        const bool Solo = Room && Choice.Stage == ERidgeSelectionStage::Rider;
+        const auto& Rider = RidgeCatalog::At(ERidgeKind::Rider, Choice.Rider);
+        const auto Atlas = Room ? Choice.CurrentChoice().PreviewPath : Choice.HomeBike().PreviewPath;
+        auto& Texture = PreviewTextures[Seat*2 + (Solo ? 0 : 1)];
+        if (!Atlas.IsEmpty() && !Texture)
+        {
+            Texture = Cast<UTexture2D>(Assets->Get(Ticket, Atlas));
+            Changed |= Texture != nullptr;
+        }
+        const auto Status = Assets->Status(Ticket);
+        if (Status == RideAssets::EStatus::Pending || Status == RideAssets::EStatus::Expired) continue;
+        bool Ok = Status == RideAssets::EStatus::Ready;
+        if (Ok && Room && !LivePreviews[Seat])
+        {
+            auto Preview = MakeShared<FRidgeModelPreview>();
+            Ok = Preview->SetLoadout(Rider.Id, Solo ? FString() : Choice.EquipmentItem().Id, bDualRide);
+            if (Ok)
+            {
+                LivePreviews[Seat] = MoveTemp(Preview);
+                Orbits[Seat].bDirty = true;
+            }
+        }
+        PreviewFailed[Seat] = !Ok;
+        PreviewReady[Seat] = Ok;
+        Changed = true;
+        UE_LOG(LogTemp, Display, TEXT("GearPreview world=%llu seat=%d gen=%llu ready=%d room=%d"),
+            Ticket.World, Seat+1, Ticket.Generation, int32(Ok), int32(Room));
+    }
+    if (Changed) RefreshFrontEnd();
 }
 
 void URidgeViewport::RotatePreview(int32 Seat, double YawDelta, double PitchDelta)
@@ -698,7 +868,7 @@ void URidgeViewport::ShowPage(ERidgeMenuPage NewPage)
     }
     else
     {
-        for (auto& Preview : LivePreviews) Preview.Reset();
+        DropPreview(1);
     }
     UpdatePreview(0);
     if (bDualRide && Page == ERidgeMenuPage::Selection)
@@ -764,6 +934,7 @@ void URidgeViewport::ToggleCards(int32 Seat)
     Choice.CardFocus = Choice.CardFocus == INDEX_NONE ? Choice.Index() : INDEX_NONE;
     Orbits[Seat].ZoomAxis = 0;
     Orbits[Seat].Stick = FVector2D::ZeroVector;
+    UpdatePreview(Seat);
     RefreshFrontEnd();
 }
 
@@ -800,11 +971,6 @@ void URidgeViewport::MenuAdjust(int32 Seat, int32 Direction)
     RefreshFrontEnd();
 }
 
-bool URidgeViewport::HasEquipmentPreview(int32 Seat) const
-{
-    return GetLivePreview(Seat, false) != nullptr;
-}
-
 void URidgeViewport::AdvanceSelection(int32 Seat)
 {
     if (Page != ERidgeMenuPage::Selection || !IsSeatConnected(Seat) || (Seat == 1 && !bDualRide))
@@ -822,7 +988,7 @@ void URidgeViewport::AdvanceSelection(int32 Seat)
         if (RidgeCatalog::At(ERidgeKind::Rider, Selection.Rider).bDisplayOnly) return;
         Selection.Stage = ERidgeSelectionStage::Bike;
     }
-    else if (Selection.EquipmentItem().bDisplayOnly || !HasEquipmentPreview(Seat))
+    else if (Selection.EquipmentItem().bDisplayOnly)
     {
         return;
     }
@@ -941,6 +1107,29 @@ void URidgeViewport::StartRide(bool Quick)
             return;
         }
     }
+    // Validate the whole grid before applying any seat's profile. Detailed display
+    // meshes never determine the active rig, the start clock or a swap step.
+    for (int32 Seat = 0; Seat < (bDualRide ? 2 : 1); ++Seat)
+    {
+        const auto& Choice = Selections[Seat];
+        const auto* Bike = FindBike(Seat);
+        const auto& Rider = RidgeCatalog::At(ERidgeKind::Rider, Choice.Rider);
+        const auto& Cycle = RidgeCatalog::At(ERidgeKind::Bike, Choice.Bike);
+        if (!Bike || !RideDisplay::HasProxy(*Bike) || Rider.bDisplayOnly || Cycle.bDisplayOnly ||
+            Choice.EquipmentItem().bDisplayOnly)
+        {
+            const FString Error = FString::Printf(TEXT("Required loadout proxy or capability missing for seat %d"), Seat+1);
+            UE_LOG(LogTemp, Error, TEXT("%s"), *Error);
+            if (Travel.State() == ERideTravel::Starting) Travel.Recover(Error);
+            else if (Quick) FPlatformMisc::RequestExitWithStatus(false, 4);
+            StartError = FText::FromString(TEXT("缺少骑行所需的装备或动作，无法出发。"));
+            RefreshFrontEnd();
+            return;
+        }
+    }
+    const bool Partition = FRideWorld::Get().Partition.IsValid();
+    if (!Assets || Assets->Epoch() != FRideTravel::WorldId() || (FrontEnd && Partition))
+        BeginAssets(FRideTravel::WorldId(), Partition);
     for (int32 Seat = 0; Seat < (bDualRide ? 2 : 1); ++Seat)
     {
         if (ARidgeBike* Bike = FindBike(Seat))
@@ -949,6 +1138,8 @@ void URidgeViewport::StartRide(bool Quick)
             const auto& Rider = RidgeCatalog::At(ERidgeKind::Rider, Selection.Rider);
             const auto& Cycle = RidgeCatalog::At(ERidgeKind::Bike, Selection.Bike);
             const auto& Equipment = Selection.EquipmentItem();
+            Tickets[Seat] = Assets->Ride(Seat, Rider, Cycle, Selection.Rig == ERideRig::Bike ? nullptr : &Equipment,
+                true, Bike->GetActorLocation(), {});
             Bike->GetSimulation().SetRiderProfile(Rider.CoastRate, Rider.bSpecial);
             Bike->SetCombatModifiers(Rider.Attack, Rider.Defense);
             Bike->SetLoadoutNames(Rider.Name, Cycle.Name,
@@ -971,6 +1162,8 @@ void URidgeViewport::StartRide(bool Quick)
             }
         }
     }
+    InitialDraws = FApp::CanEverRender() ? 3 : 0;
+    Assets->Pump(0);
     CloseFrontEnd();
     SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown);
     LayoutPlayers();

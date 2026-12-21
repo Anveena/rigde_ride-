@@ -3,6 +3,7 @@
 #include "Engine/GameViewportClient.h"
 #include "RideSeats.h"
 #include "Framework/WorldTravel.h"
+#include "Framework/RideAssets.h"
 #include "UI/Menu/RidgeFrontEnd.h"
 #include "RidgeViewport.generated.h"
 
@@ -22,6 +23,7 @@ public:
     virtual void DetachViewportClient() override;
     virtual void LostFocus(FViewport* InViewport) override;
     virtual void Tick(float DeltaSeconds) override;
+    virtual void Draw(FViewport* InViewport, FCanvas* SceneCanvas) override;
     virtual bool InputKey(const FInputKeyEventArgs& Args) override;
     virtual bool InputAxis(const FInputKeyEventArgs& Args) override;
     FString DescribeSeat(int32 Seat) const;
@@ -39,6 +41,7 @@ public:
     bool IsSeatConnected(int32 Seat) const;
     bool CanStartRide() const;
     UTexture2D* GetPreviewTexture(int32 Seat, bool bRider) const;
+    UObject* RideMesh(int32 Seat, const FRidgeItem& Item) const;
     int32 GetPreviewFrame(int32 Seat) const;
     UTextureRenderTarget2D* GetLivePreview(int32 Seat, bool bRider) const;
     float GetPreviewPitch(int32 Seat) const { return Orbits[Seat].Pitch; }
@@ -52,6 +55,8 @@ private:
     friend class ARidgeGameMode;
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FWorldCycle;
+    friend class FGearCycle;
+    friend struct FPreviewFixture;
 #endif
     void ResumeRide();
     friend class SRidgeFrontEnd;
@@ -92,7 +97,11 @@ private:
     void MenuAdjust(int32 Seat, int32 Direction);
     void ToggleCards(int32 Seat);
     void AcceptCard(int32 Seat);
-    bool HasEquipmentPreview(int32 Seat) const;
+    void PumpAssets();
+    void BeginAssets(uint64 Epoch, bool Partition);
+    void PrimeTravelAssets(uint64 Epoch, int32 Players, bool Partition);
+    void DropPreview(int32 Seat);
+    UTexture2D* CardSheet(int32 Seat) const;
     void SelectRig(int32 Seat, ERideRig Rig);
     void AdvanceSelection(int32 Seat);
     void RetreatSelection(int32 Seat);
@@ -107,6 +116,17 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> PreviewTextures[4];
 
+    int32 InitialDraws = 0;
+    TSharedPtr<RideAssets::FPool> Assets;
+    RideAssets::FTicket Tickets[SeatCount];
+    bool PreviewFailed[SeatCount]{};
+    bool PreviewReady[SeatCount]{};
+    struct FApplied
+    {
+        const FRidgeItem* Item = nullptr;
+        TWeakObjectPtr<UObject> Mesh;
+    };
+    FApplied Applied[SeatCount][2];
     FPreviewOrbit Orbits[SeatCount];
     TSharedPtr<FRidgeModelPreview> LivePreviews[SeatCount];
     ERidgeMenuPage Page = ERidgeMenuPage::Title;

@@ -1,6 +1,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/TextureRenderTarget2D.h"
 #include "ImageUtils.h"
+#include "Loadout/RidgeCatalog.h"
+#include "Engine/StreamableManager.h"
+#include "Engine/AssetManager.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -39,6 +42,16 @@ bool FRidgeCardAtlas::RunTest(const FString& Parameters)
         const bool Rider = S.Stage == ERidgeSelectionStage::Rider;
         const bool Snow = S.Stage == ERidgeSelectionStage::Snow;
         const FString Id = S.CurrentChoice().ModelId;
+        // The offline atlas generator explicitly owns its single-model inputs.
+        const auto& Item = *RidgeCatalog::Find(Id);
+        TArray<FSoftObjectPath> Sources{FSoftObjectPath(Item.Mesh)};
+        if (Rider)
+        {
+            Sources.Emplace(Item.Idle);
+            Sources.Emplace(Item.IdleAccent);
+        }
+        auto Inputs = UAssetManager::GetStreamableManager().RequestSyncLoad(Sources);
+        if (!TestTrue(TEXT("Atlas sources"), Inputs.IsValid())) return false;
         FRidgeModelPreview Preview;
         if (!TestTrue(Id, Preview.SetModel(Id, Rider))) return false;
         auto* RT = Preview.GetTexture();

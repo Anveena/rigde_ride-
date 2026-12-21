@@ -37,3 +37,22 @@ uint64 RideVideoMemory(uint64& Budget)
 #endif
     return Total;
 }
+
+FRideMemoryBudget FRideMemoryBudget::Measure(uint64& Usage, uint64& Budget)
+{
+    constexpr int64 Unit = 1024 * 1024;
+    const auto Mem = FPlatformMemory::GetStats();
+    Usage = RideVideoMemory(Budget);
+    return {FMath::Min<int64>(1024*Unit, FMath::Min(Mem.AvailableVirtual, Mem.AvailablePhysical)/4),
+        Budget ? FMath::Min<int64>(512*Unit, (Budget-FMath::Min(Budget,Usage))/4) : 128*Unit};
+}
+
+FRideMemoryBudget FRideMemoryBudget::GearShare(uint64 Usage, uint64 Budget)
+{
+    constexpr int64 Unit = 1024 * 1024;
+    const auto Mem = FPlatformMemory::GetStats();
+    const int64 CpuFree = FMath::Min(Mem.AvailableVirtual, Mem.AvailablePhysical)/4;
+    const int64 GpuFree = (Budget - FMath::Min(Usage, Budget))/4;
+    return {FMath::Clamp<int64>(CpuFree-1024*Unit, 0, 1024*Unit),
+        FMath::Clamp<int64>(GpuFree-512*Unit, 0, 512*Unit)};
+}

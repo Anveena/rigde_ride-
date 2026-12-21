@@ -96,9 +96,9 @@ struct FRideStreaming::FState
         Base->Trails=C.Trails;
         const auto Mem=FPlatformMemory::GetStats();
         uint64 Budget;
-        PeakGpu=RideVideoMemory(Budget);
-        CpuLimit=FMath::Min<int64>(1024*MiB,FMath::Min(Mem.AvailableVirtual,Mem.AvailablePhysical)/4);
-        GpuLimit=Budget ? FMath::Min<int64>(512*MiB,(Budget-FMath::Min(Budget,PeakGpu))/4) : 128*MiB;
+        const auto Limits=FRideMemoryBudget::Measure(PeakGpu,Budget);
+        CpuLimit=Limits.Cpu;
+        GpuLimit=Limits.Gpu;
         Quota=CpuLimit>=512*MiB && GpuLimit>=256*MiB ? 64 : 16;
         UE_LOG(LogTemp,Display,TEXT("StreamBudget world=%llu cpu=%lld gpu=%lld quota=%d reads=1 process=%llu video=%llu budget=%llu"),
             Epoch,CpuLimit,GpuLimit,Quota,uint64(Mem.UsedPhysical),PeakGpu,Budget);

@@ -1,4 +1,5 @@
 #include "RidgeModelPreview.h"
+#include "Framework/RideAssets.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
@@ -31,10 +32,8 @@ namespace
 
 bool FRidgeModelPreview::BuildRoom(const FRidgeItem& Item)
 {
-    auto* Floor = LoadObject<UMaterialInterface>(
-        nullptr, TEXT("/Game/RidgeRide/UI/Selection/Turntables/M_ShowroomSlate.M_ShowroomSlate"));
-    auto* Wall = LoadObject<UMaterialInterface>(
-        nullptr, TEXT("/Game/RidgeRide/UI/Selection/Turntables/M_ShowroomWall.M_ShowroomWall"));
+    auto* Floor = Cast<UMaterialInterface>(FSoftObjectPath(RideAssets::Floor).ResolveObject());
+    auto* Wall = Cast<UMaterialInterface>(FSoftObjectPath(RideAssets::Wall).ResolveObject());
     if (!Floor || !Wall) return false;
 
     // Anchor the set to the default view once. Pitch, orbit and dolly move only the camera.

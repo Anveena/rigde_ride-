@@ -182,6 +182,8 @@ void FRideTravel::Pump(URidgeViewport& View)
     if (Phase!=ERideTravel::Prepared) return;
     Phase=ERideTravel::Traveling;
     View.CloseFrontEnd();
+    View.PrimeTravelAssets(Pending->Instance, bReturning ? 0 : Pending->Config.Quick,
+        Pending->Config.World.Partition.IsValid());
     auto* Game=View.GetGameInstance();
     if (Pending->Config.Quick<2 && Game->GetLocalPlayers().Num()>1)
         Game->RemoveLocalPlayer(Game->GetLocalPlayers()[1]);

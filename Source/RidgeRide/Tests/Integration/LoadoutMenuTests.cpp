@@ -1,4 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "PreviewFixture.h"
 #include "RidgeClientInput.h"
 #include "Engine/Engine.h"
 #include "Loadout/RidgeCatalog.h"
@@ -36,6 +37,7 @@ bool FRidgeLoadoutMenuTest::RunTest(const FString&)
         const auto& Item = RidgeCatalog::At(Kind, Initial ? 0 : RidgeCatalog::Count(Kind)-1);
         TestEqual(TEXT("Wrapped ID"), Choice.CurrentChoice().ModelId, Item.Id);
         TestEqual(TEXT("Card belongs to the appearance"), Choice.CardSlot(), Item.CardSlot);
+        FPreviewFixture::Complete(*View, Seat);
         TestNotNull(TEXT("Live preview"), View->GetLivePreview(Seat, Kind == ERidgeKind::Rider));
     };
     Wrap(0, ERidgeKind::Rider);

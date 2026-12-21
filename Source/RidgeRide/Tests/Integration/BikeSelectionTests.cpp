@@ -1,4 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "PreviewFixture.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -133,6 +134,7 @@ bool FBikeSelectionLocalTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Cancel preserves bike"),View->GetSelection(0).Bike,2);
         Press(Keyboard, EKeys::Escape);
         Press(Keyboard, EKeys::Escape);
+        FPreviewFixture::Complete(*View, 0);
         TestTrue(TEXT("Back to mode with cover bike"), View->GetMenuPage() == ERidgeMenuPage::Mode
             && View->GetPreviewTexture(0, false));
         Press(Keyboard, EKeys::Escape);
@@ -176,8 +178,6 @@ bool FBikeSelectionLocalTest::RunTest(const FString& Parameters)
         Press(Pad,Confirm);
         TestEqual(TEXT("P1 Session"), View->GetSelection(0).EquipmentChoice().ModelId, FString(TEXT("Bike04")));
         TestEqual(TEXT("P2 Roscoe"), View->GetSelection(1).EquipmentChoice().ModelId, FString(TEXT("Bike30")));
-        TestTrue(TEXT("Independent live targets"), View->GetLivePreview(0, false) && View->GetLivePreview(1, false)
-            && View->GetLivePreview(0, false) != View->GetLivePreview(1, false));
         Press(Pad, EKeys::Gamepad_RightShoulder);
         Press(Keyboard, EKeys::Equals);
         TestTrue(TEXT("Independent cameras"), View->GetPreviewFrame(1) != View->GetPreviewFrame(0)
@@ -186,6 +186,8 @@ bool FBikeSelectionLocalTest::RunTest(const FString& Parameters)
     }), .4f));
     ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([=, this]
     {
+        TestTrue(TEXT("Independent live targets"), View->GetLivePreview(0, false) && View->GetLivePreview(1, false)
+            && View->GetLivePreview(0, false) != View->GetLivePreview(1, false));
         TestTrue(TEXT("P1 mesh visible"), HasBikeImage(View, 0));
         TestTrue(TEXT("P2 mesh visible"), HasBikeImage(View, 1));
         Capture(TEXT("Dual.png"));

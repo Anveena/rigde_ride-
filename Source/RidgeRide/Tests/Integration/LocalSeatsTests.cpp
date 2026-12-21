@@ -1,4 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "PreviewFixture.h"
 #include "RidgeClientInput.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
@@ -88,6 +89,7 @@ bool FRidgeLocalSeatsTest::RunTest(const FString& Parameters)
     {
         return false;
     }
+    FPreviewFixture::Complete(*Viewport, 0);
     TestNotNull(TEXT("Cooked turntable is available at launch"), Viewport->GetPreviewTexture(0, false));
     RidgeClientInput::Press(*Viewport, First, EKeys::Gamepad_FaceButton_Bottom);
     TestTrue(TEXT("Start opens player count"), Viewport->GetMenuPage() == ERidgeMenuPage::Players);
@@ -103,6 +105,7 @@ bool FRidgeLocalSeatsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Second device must join before the ride"), Viewport->CanStartRide());
     RidgeClientInput::Press(*Viewport, Second, EKeys::Gamepad_Special_Right);
     TestTrue(TEXT("Second controller is reserved before gameplay"), Viewport->IsSeatConnected(1));
+    FPreviewFixture::Complete(*Viewport, 1);
     TestNotNull(TEXT("Second seat has an independent rider preview"), Viewport->GetPreviewTexture(1, true));
     TestNotNull(TEXT("Second seat has a live rider render target"), Viewport->GetLivePreview(1, true));
     RidgeClientInput::Press(*Viewport, First, EKeys::Gamepad_DPad_Right);
@@ -126,6 +129,7 @@ bool FRidgeLocalSeatsTest::RunTest(const FString& Parameters)
     RidgeClientInput::Press(*Viewport, First, EKeys::Gamepad_FaceButton_Bottom);
     RidgeClientInput::Press(*Viewport, First, EKeys::Gamepad_FaceButton_Bottom);
     if (FRidgeSelection::HasSnowEquipment()) RidgeClientInput::Press(*Viewport, First, EKeys::Gamepad_FaceButton_Bottom);
+    FPreviewFixture::Complete(*Viewport, 0);
     TestTrue(TEXT("Ready player keeps a combined preview while the other chooses"),
         Viewport->GetSelection(0).Stage == ERidgeSelectionStage::Ready && Viewport->GetLivePreview(0, true)
         && Viewport->GetLivePreview(0, false) && Viewport->GetSelection(1).Stage == ERidgeSelectionStage::Bike);

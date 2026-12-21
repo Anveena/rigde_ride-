@@ -107,8 +107,6 @@ bool FRidgeSnowLocalTest::RunTest(const FString& Parameters)
     PressKey(One, EKeys::Gamepad_DPad_Down);
     TestEqual(TEXT("Board remembered"), View->GetSelection(0).EquipmentChoice().ModelId, FString(TEXT("Snowboard14")));
     TestEqual(TEXT("Independent skis"), View->GetSelection(1).EquipmentChoice().ModelId, FString(TEXT("Ski02")));
-    TestNotNull(TEXT("Board preview"), View->GetLivePreview(0, false));
-    TestNotNull(TEXT("Ski preview"), View->GetLivePreview(1, false));
     auto Dolly = [View, Two](float Value)
     {
         View->InputAxis(FInputKeyEventArgs(nullptr, Two, EKeys::Gamepad_LeftY, Value, 0.f, 1, FPlatformTime::Cycles64()));
@@ -118,6 +116,8 @@ bool FRidgeSnowLocalTest::RunTest(const FString& Parameters)
     Dolly(.85f);
     ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([=, this]
     {
+        TestNotNull(TEXT("Board preview"), View->GetLivePreview(0, false));
+        TestNotNull(TEXT("Ski preview"), View->GetLivePreview(1, false));
         Dolly(0.f);
         TestTrue(TEXT("Dolly moves only P2"), View->GetPreviewZoom(1) > 1.f && View->GetPreviewZoom(0) == 1.f);
         TestEqual(TEXT("Dolly keeps skis and model"), View->GetSelection(1).EquipmentChoice().ModelId, FString(TEXT("Ski02")));
@@ -248,9 +248,9 @@ bool FRidgeSoloSkiSelection::RunTest(const FString& Parameters)
     const FRidgeChoice Skis = View->GetSelection(0).EquipmentChoice();
     TestEqual(TEXT("Selected ski score"), Skis.Stats.Score, 73);
     TestEqual(TEXT("Selected ski rank"), FString(Skis.Stats.Grade()), FString(TEXT("A")));
-    TestNotNull(TEXT("Selected skis visible"), View->GetLivePreview(0, false));
-    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([]
+    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([View,this]
     {
+        TestNotNull(TEXT("Selected skis visible"), View->GetLivePreview(0, false));
         if (FParse::Param(FCommandLine::Get(), TEXT("SnowScreenshots")))
             FScreenshotRequest::RequestScreenshot(RidgeTestOutput::Directory() / TEXT("RidgeRide-SelectSkis.png"), true, false);
     }), 1.f));

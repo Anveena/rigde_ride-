@@ -18,6 +18,7 @@ public:
     ~FRidgeModelPreview();
 
     bool SetModel(const FString& ModelId, bool bRider);
+    bool MatchesLoadout(const FString& RiderId, const FString& EquipmentId, bool bSplit) const;
     bool SetLoadout(const FString& RiderId, const FString& EquipmentId, bool bSplit = false);
     void Render(float Yaw, float Pitch, float Zoom, float DeltaSeconds);
     UTextureRenderTarget2D* GetTexture() const;

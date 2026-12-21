@@ -27,19 +27,19 @@ bool FRidgeSoloMenuTest::RunTest(const FString& Parameters)
     RidgeClientInput::Press(*Viewport, Keyboard, EKeys::Enter);
     TestTrue(TEXT("Single player reaches loadout"), Viewport->GetMenuPage() == ERidgeMenuPage::Selection);
     TestTrue(TEXT("Rider is selected before vehicle"), Viewport->GetSelection(0).Stage == ERidgeSelectionStage::Rider);
-    TestNotNull(TEXT("Cooked rider can render in real time"), Viewport->GetLivePreview(0, true));
-    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([]
+    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([Viewport,this]
     {
+        TestNotNull(TEXT("Cooked rider can render in real time"), Viewport->GetLivePreview(0, true));
         RidgeClientInput::Capture(TEXT("RidgeRide-Bruni.png"));
     }), .25f));
     ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([=, this]
     {
         RidgeClientInput::Press(*Viewport, Keyboard, EKeys::Right);
         TestTrue(TEXT("Rider input changes only the rider"), Viewport->GetSelection(0).Rider == 1 && Viewport->GetSelection(0).Bike == 0);
-        TestNotNull(TEXT("Second rider can render in real time"), Viewport->GetLivePreview(0, true));
     }), .25f));
-    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([=, this]
+    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([Viewport,this]
     {
+        TestNotNull(TEXT("Second rider can render in real time"), Viewport->GetLivePreview(0, true));
         RidgeClientInput::Capture(TEXT("RidgeRide-SelectRider.png"));
     }), .25f));
     if (FParse::Param(FCommandLine::Get(), TEXT("RidgeIdleCapture")))
@@ -70,14 +70,14 @@ bool FRidgeSoloMenuTest::RunTest(const FString& Parameters)
         RidgeClientInput::Press(*Viewport, Keyboard, EKeys::Enter);
         TestTrue(TEXT("Confirming a rider opens vehicle selection"), Viewport->GetSelection(0).Stage == ERidgeSelectionStage::Bike);
         RidgeClientInput::Press(*Viewport, Keyboard, EKeys::Right);
-        TestNotNull(TEXT("Cooked equipment turntable is available"), Viewport->GetPreviewTexture(0, false));
         const int32 InitialFrame = Viewport->GetPreviewFrame(0);
         RidgeClientInput::Press(*Viewport, Keyboard, EKeys::Q);
         TestTrue(TEXT("Keyboard rotates the equipment preview"), Viewport->GetPreviewFrame(0) != InitialFrame);
         TestEqual(TEXT("Single player chose the second bike"), Viewport->GetSelection(0).Bike, 1);
     }), .25f));
-    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([]
+    ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([Viewport,this]
     {
+        TestNotNull(TEXT("Cooked equipment turntable is available"), Viewport->GetPreviewTexture(0, false));
         RidgeClientInput::Capture(TEXT("RidgeRide-SelectBike.png"));
     }), .25f));
     ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(([=, this]

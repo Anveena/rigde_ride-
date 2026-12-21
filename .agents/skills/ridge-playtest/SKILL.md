@@ -105,6 +105,54 @@ if ($LASTEXITCODE) { throw 'Travel audit failed' }
 - 连续换图进程在首轮前分别向默认前台和后台队列投递有超时的等待任务。查 TravelWarm，确认任务全部收回后才进入两轮完整场地预热。直达冷启动保持原路径。核对整个热态的全部名称和字节数。
 - 如果新增项为 UE 的 Standby 工作线程和对应 STATGROUP_Threads，另在新目录为采集与复算都附加 --precreate-workers。该诊断组仅使用引擎自带的 -TaskGraphUseDynamicThreadCreation=0 预建全部工作线程，线程上限、轮次、资源计数和判定不变。核对 result.json 的 workers 和每个 command.txt，禁止混用默认组与预建组。对照组不替代默认启动结果。
 
+## 人车板资源加载与回收
+
+INT-05 从上一节初始化引擎、包和 Python。按[构建交付](../ridge-build-delivery/SKILL.md)持锁在工程根操作。原版先跑下节基线。候选用当前源码的 Win64 Development 完整包。保持其他 UE 进程关闭，单独运行[连续换图](#世界生命周期与连续换图)并将 $travel 指向原始批次。依次执行下面的命令。
+
+~~~powershell
+$id='Gear'+(Get-Date -Format yyyyMMddHHmmss)
+$out="$PWD/Saved/Reports/Tests/Loadout/G25/$id"
+$exp="$PWD/Saved/Packages/Win64/Experiments/$id"
+$v='Scripts/Validation'
+function Invoke-GearCheck([string]$Name,[Parameter(ValueFromRemainingArguments)][string[]]$Options) {
+    & $py -I -B -X utf8 -u "$v/$Name.py" @Options
+    if ($LASTEXITCODE) { throw "$Name failed with $LASTEXITCODE" }
+}
+Invoke-GearCheck test_gear_cycle "$out/Run" '--package' $pkg
+Invoke-GearCheck test_gear_cycle "$out/Audit" '--from-raw' "$out/Run"
+Invoke-GearCheck test_gear_cycle "$out/Screen" '--package' $pkg '--screen'
+Invoke-GearCheck test_gear_cycle "$out/ScreenAudit" '--from-raw' "$out/Screen" '--screen'
+Invoke-GearCheck test_loadout_dependencies audit $pkg "$out/Cook"
+Invoke-GearCheck test_loadout_dependencies expand $pkg "$out/Expand" $id
+~~~
+
+- [请求与换装](../../../Scripts/Validation/test_gear_cycle.py)每项单启。Requests 从空的进程资源池检查封面，五轮各快速移动 40 次，双席同选、异选、确认与取消，分别查当前代次、共享数、过期访问和可回收性。检查 Saved/gear-cycle.csv 各阶段根数、实际网格对象、进程工作集与显存。阶段 3 强制回收后只应有同一骑手和两辆车，阶段 5 为返回菜单，阶段 6 再清扫后不得有模型，保留封面。另查零预算拒绝、取消在途读、错误类型和异世界票号。强制回收仅作引用诊断。
+- Display 在 CollisionLab 双席静止闸门交替延迟一侧八个显示帧。每轮至少 12 帧，逐席检查 Saved/ride-display.csv 的 target 与 swap 相同，投影高度至少 12 像素，车轴或板底对现有接触代理误差至多 0.05 cm，检查 Gear1 至 Gear4 原图、可见部件和迟到时另一席可用。detail 表示展示网格已送到装配检查，名义尺寸与运动几何的差另列。对手远近为两视口需求测试，正式模型由 P02 再验。Solo、Split 走真实选装入口。Screen 用同一回放按原生 4K 最高游戏档和最高阴影档各跑单人、分屏，核对进程、装具顺序、换装帧 GearView 视口尺寸和热步分配。load.csv 另记 UE 应用全屏请求前的首帧尺寸。只证明短程功能。
+- [依赖核对](../../../Scripts/Validation/test_loadout_dependencies.py)从正式容器解析导入与块。按 selection.json 的 ID 关联 roots.csv、closures.json、packages.json 和九个 controls.json 反例。扩容只追加复用现有展示资源的定义到 4,096 项。下节统计后另运行下行，即使性能待验仍复核完整日志，缺测时须保留错误。按 events.csv 的路径和行号回查，usage.csv 对照唯一请求集合。Cook 展开量、容器压缩量、UE 根对象独占估算和实际进程计数分列。travel-curve.csv 按每次切换核对归还额度、世界、席位与驻留。错误时按 command.txt 与对应 BuildInfo 在新 UserDir 复跑。另跑 [DATA-05](../ridge-model-capability-qa/SKILL.md#人车板目录与装配) 中的菜单变体、坏能力和逐步回放。
+
+~~~powershell
+Invoke-GearCheck test_loadout_dependencies audit $pkg "$out/Dependencies" '--logs' "$out/Compare" '--travel' $travel
+~~~
+
+### 选装与换装资源对照
+
+在项目根用引擎 Python 3.13 串行运行 [test_loadout_resources.py](../../../Scripts/Validation/test_loadout_resources.py)。$pkg 为候选完整包，$exp 为同包扩大未选库存的副本，$out 为新的绝对报告目录。冻结的原版 $before 只作逐步对照和描述性基线。另行冻结时向脚本传新目录和 --package 原包路径。
+
+~~~powershell
+$before="$PWD/Saved/Reports/Tests/Loadout/G25/Before"
+$bench='Scripts/Validation/test_loadout_resources.py'
+& $py -I -B -X utf8 -u $bench "$out/Compare" --package $pkg --expanded $exp --reference $before --full
+$measured=$LASTEXITCODE
+& $py -I -B -X utf8 $bench "$out/Review" --from-raw "$out/Compare" --reference $before
+if ($LASTEXITCODE -ne $measured -or $measured) { throw "Check G25 result, code $measured" }
+~~~
+
+- 完整组共 144 次 1600 × 900 离屏启动。每路线 AA、AAReview 两侧都用基包，AB、ABReview 以 A 基包对 B 扩容。每批每侧第 0 轮另列，五轮热态逐轮逆序，复核批从相反方向开始。只传 --cases Solo Split 或 --cases Swap 可分开调度。不带 --full 仅做 AB 诊断，不能签收性能。若自动化日志在退出标记前截断，保留整批失败。另建目录加 --flush-menu-log 对缺测路线全组启用 UE -forcelogflush，独立复核，禁止补入原批。复现 StreamG2504 时在上面的 --full 后加 --flush-menu-log，两个菜单组全程启用，换装组不启用。每轮新 UserDir 和进程，系统与驱动全局缓存未清。
+- 另测换装跨版时将 --expanded $exp 改为 --previous $old --cases Swap。保留 --full 和 --reference，$old 须为前测同一完整包。两组 AA 使用候选版，AB 两批为 A 前版、B 候选版。要求目录、地图、IoStore、引擎和配置相同，单列可执行文件、Pak 及数据清单差异。这组不用于库存扩容判定。
+- Solo、Split 走 RideLab 的选装测试。preview_ms 从 Test Started 到所有最终所选装备首次出现 Nanite 代理检查日志，ready_ms 到双方 RidgeReady，含自动化等待。检查 runs.csv 的逐轮结果和 game.log 的实际装配。Swap 沿用 G23 双席 CollisionLab 换装，ready_ms 和 draw_ms 按 G13 进程时钟。第 290、430 步切换，第 350 步重置，分别取前后 12 步相交的最大绘制间隔。前 620 步逐席核对状态、输入和事件，121 至 620 步检查固定步和绘制间隔。检查 first.csv 和热步分配。离屏绘制不代表实机呈现。
+- curve.csv 以末席就绪为零。每 50 ms 后采集一次 Win32 进程读计数和工作集、PDH GPU Process Memory 本地使用量，保留实际采样时刻。read_mib 为最后采样的累计传输量，含缓存与非模型读取，read_to_ready_mib 按各边界前最近样本作差，Swap 起点取目录日志。peak_mib 取工作集峰值计数，gpu_mib 是采样峰值，短峰可能漏记。逐进程查 process.csv、counter-errors.json、CPU 记录与原始命令，回收另核对 INT-04。
+- 由 [G13](../ridge-performance/SKILL.md#同版与跨版) 复算 summary.csv、pairs.json 和 decisions.json。首个可用预览沿用首帧容差。读取量、显存和换装窗口最大值单列。代码位 1 为功能失败，2 为超限，4 为缺测，8 为波动待验。保留原失败位与逐项判定。
+
 ## 专项练习
 
 - 在 [StylePark](../../../Docs/Maps/StylePark/StylePark.md) 分别测主动跳、自然离地、中断、连续收招和双人计分。按[输入表](../../../Docs/Game/花式输入与体能.md)核对动作 ID、时序和落地。混合坡用 V 或十字键上换装，十字键下倒带。确认切换只影响本席，保留速度、体力、分数并重查支撑。

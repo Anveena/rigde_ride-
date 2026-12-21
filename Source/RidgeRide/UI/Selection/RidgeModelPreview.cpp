@@ -140,8 +140,8 @@ bool FRidgeModelPreview::CreateScene(const FRidgeItem& Item, bool bRoom)
 
     const bool bRider = Item.Kind == ERidgeKind::Rider;
     const bool bSnow = Item.Kind == ERidgeKind::Board || Item.Kind == ERidgeKind::Skis;
-    USkeletalMesh* Rig = bRider ? LoadObject<USkeletalMesh>(nullptr, *Item.Mesh) : nullptr;
-    UStaticMesh* Mesh = bRider ? nullptr : LoadObject<UStaticMesh>(nullptr, *Item.Mesh);
+    USkeletalMesh* Rig = bRider ? Cast<USkeletalMesh>(FSoftObjectPath(Item.Mesh).ResolveObject()) : nullptr;
+    UStaticMesh* Mesh = bRider ? nullptr : Cast<UStaticMesh>(FSoftObjectPath(Item.Mesh).ResolveObject());
     if (!Rig && !Mesh)
     {
         return false;
@@ -171,8 +171,8 @@ bool FRidgeModelPreview::CreateScene(const FRidgeItem& Item, bool bRoom)
         Skeletal->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         Skeletal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Scene->AddComponent(Skeletal, FTransform::Identity);
-        Idle.Reset(LoadObject<UAnimSequence>(nullptr, *Item.Idle));
-        IdleAccent.Reset(LoadObject<UAnimSequence>(nullptr, *Item.IdleAccent));
+        Idle.Reset(Cast<UAnimSequence>(FSoftObjectPath(Item.Idle).ResolveObject()));
+        IdleAccent.Reset(Cast<UAnimSequence>(FSoftObjectPath(Item.IdleAccent).ResolveObject()));
         if (Idle)
         {
             Skeletal->PlayAnimation(Idle.Get(), true);
@@ -241,6 +241,11 @@ bool FRidgeModelPreview::CreateScene(const FRidgeItem& Item, bool bRoom)
     return true;
 }
 
+bool FRidgeModelPreview::MatchesLoadout(const FString& RiderId, const FString& EquipmentId, bool bSplit) const
+{
+    return Capture && CurrentModel == RiderId + (bSplit ? TEXT("/split/") : TEXT("/")) + EquipmentId;
+}
+
 bool FRidgeModelPreview::SetLoadout(const FString& RiderId, const FString& EquipmentId, bool bSplit)
 {
     const FString Key = RiderId + (bSplit ? TEXT("/split/") : TEXT("/")) + EquipmentId;
@@ -269,7 +274,7 @@ bool FRidgeModelPreview::SetLoadout(const FString& RiderId, const FString& Equip
     }
     if (!bSolo)
     {
-        USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *Rider->Mesh);
+        USkeletalMesh* Mesh = Cast<USkeletalMesh>(FSoftObjectPath(Rider->Mesh).ResolveObject());
         if (!Mesh)
         {
             return false;
