@@ -4,6 +4,7 @@
 #include "RideVideoMemory.h"
 
 struct FRidgeItem;
+struct FGridVisibility;
 struct FStreamableHandle;
 
 namespace RideAssets
@@ -55,6 +56,9 @@ namespace RideAssets
         int32 Users(const FString& Path) const;
         int32 Reads = 0;
     private:
+#if WITH_DEV_AUTOMATION_TESTS
+        friend struct ::FGridVisibility;
+#endif
         struct FSlot { FTicket Ticket; FRequest Request; bool Denied = false; };
         struct FAsset
         {

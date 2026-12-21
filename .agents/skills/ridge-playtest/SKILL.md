@@ -170,6 +170,34 @@ if ($LASTEXITCODE) { throw 'Course reference comparison failed' }
 - 核对两次 CourseGeometry 的世界、版本及接触摘要，11 条 CourseReject 和缺区、过期、空图、无赛事断言。Run/Saved/Temp/Course 的 forward 与 reverse 各有 9,616 行采样和一份 graph.csv 后缀的转向表。按[空间契约](../../../Docs/Engineering/Architecture/地图接入与试错记录.md#比赛空间契约)穷举路径与线段，比对 G20 全量命中、层、材质、障碍和区域。第 240 步第 1、2 席平面坐标相同，桥下可见前方障碍，桥面为木材。第 3 至 5 席依次经过支路、切弯和离线重入。
 - 对照 forward-events.csv 与 reverse-events.csv 的 18 条到面记录，含 2 条逆向、3 条界外。按步号和玩家键排序仅为复算。游戏未产出记录时查原始日志，首次差异按玩家、步号、线段与交点定位，保留失败目录后另开批次。verify 仅重算存量几何结果。正式判定、积分、清理与重赛另按 RACE-01 验收。
 
+## 正式循环受控席位
+
+RACE-03 用与源码匹配的 Win64 Development 全包，在项目根持锁，按步内输入一节准备 $pkg、$py 和 UE_59_ROOT。先跑上节 RACE-02、INT 与 PHY 和[统一世界空间查询](../ridge-contact-qa/SKILL.md#统一世界空间查询)。用 [G22 分区实验](../ridge-performance/SKILL.md#多席与高速流送)的 split 入口，原版清单和旧 Scale 测试保留。每批换新目录。全批串行，避免并发构建或其他 UE 进程。
+
+~~~powershell
+$id = 'Grid' + (Get-Date -Format yyyyMMddHHmmss)
+$out = "$PWD/Saved/Reports/Tests/WorldData/G27/$id"
+$trial = "$PWD/Saved/Packages/Win64/Experiments/$id-Stream"
+$v = 'Scripts/Validation'
+& $py -I -B -X utf8 -u "$v/test_stream_multiseat.py" split $pkg "$out/$id"
+if ($LASTEXITCODE) { throw 'Partition fixture' }
+& $py -I -B -X utf8 -u "$v/test_grid_departure.py" "$out/Leave" --package $trial
+if ($LASTEXITCODE) { throw 'Grid departure' }
+& $py -I -B -X utf8 -u "$v/test_grid_departure.py" "$out/LeaveAudit" --from-raw "$out/Leave"
+if ($LASTEXITCODE) { throw 'Grid departure audit' }
+& $py -I -B -X utf8 -u "$v/test_grid.py" "$out/Run" --package $trial
+if ($LASTEXITCODE) { throw 'Check result.json and original logs' }
+& $py -I -B -X utf8 -u "$v/test_grid.py" "$out/Audit" --from-raw "$out/Run"
+if ($LASTEXITCODE) { throw 'Grid audit' }
+~~~
+
+- [专项](../../../Scripts/Validation/test_grid.py)先跑 Single 单席 180 步。两种编组在 60、30、144、不限帧各跑 Forward 和 Reverse，随后 Screen 原生 4K 最高游戏画质与最高阴影各跑单人、分屏。检查 21 次启动的 command.txt、game.log、run.json、cpu.json 和 trace.jsonl。仅在复现时附加 --only Reverse-2-60 等名称。子集不能签收完整矩阵。从后台 CPU 记录检查是否同时运行其他 RidgeRide 进程，如有则保留诊断并另开完整批次。逐步诊断开销计入进程峰值，不能用这些帧间隔签收呈现速度。
+- 每次启动用独立 UserDir，检查 Saved/Temp/ObjectTrial 下 space.pb、27001.pb、27002.pb。发车位来自隔离平面，初速 250 km/h。第 2 席刹车并在第 130 至 166 步转向，检查转入时的预取。设备仍只绑定本地玩家，自动化用同一组带时间戳输入控制全部席位。[游戏循环](../../../Source/RidgeRide/Framework/RideGrid.cpp)按身份取输入，等页重试不重复入队。[用例](../../../Source/RidgeRide/Tests/Integration/GridRunTests.cpp)按局核对离席、旧代次拒绝和第 16 槽替换。每局 1,800 步，检查 tracks.csv 与 inputs.csv 中的玩家、装备、代次、步号和序号。events.csv 按提交顺序记录，核对同时出手、互投、命中和多人接触。交错换装、恢复上车后，第 601 至 900 步倒带汇合，再逐人核对有向终点的正向穿越。
+- Reverse 反转对手创建、全员遍历与流送读取。第 10 步末席推进后及首次飞行即将命中时请求未驻留区域，按 GridRollback 和前后两份 PB 逐字节核对整步未提交。第 55 步保存全员快照，反序组恢复后继续。核对 steps.csv 的摘要、提交次数、世界批次和重试次数，同时按玩家键复核每步的轨迹和交互明细，等待按建席、缺区注入、倒带及普通骑行分列。世界实例 ID 随进程改变，快照绑定真实世界。跨进程摘要只对世界键采用固定样本值。查首差文件的局、步与字段，回到逐人轨迹及交互表定位。
+- [视口复核](../../../Scripts/Validation/grid_visibility.py)按 resources.csv 和 views.csv 逐帧核算。实见采用已注册的车轮或雪具与头盔代理、最近 0.25 秒上屏、各自视口内投影高度至少 12 像素及两条世界视线。UE 上屏时间跨视口共享，真人辨识和逐像素遮挡另验。在第 320 至 500 步核对横向间距超过 30 米，分屏须有同一帧各自的本地代理实见且不落在另一侧视口内。核对两侧去重并集、离屏更新、共享根对象与借用量。检查分区预留加装备借用和整个进程的工作集、提交、DXGI 采样峰值与剩余预算。显存短峰可能未采到。
+
+- [中途离席](../../../Scripts/Validation/test_grid_departure.py)单独启动。第 55 步，第 15 席投向第 16 席的道具仍在飞行。先验直接省掉目标会使快照被拒，再正式离席。核对 remaining.pb 只移除离场席，并使其余人当前、前一步和可达倒带历史中锁定该代次的投掷失效。原 16 席快照不可恢复到 15 席。新快照恢复后余下 15 席推进至第 100 步，无迟到命中。
+
 ## 专项练习
 
 - 在 [StylePark](../../../Docs/Maps/StylePark/StylePark.md) 分别测主动跳、自然离地、中断、连续收招和双人计分。按[输入表](../../../Docs/Game/花式输入与体能.md)核对动作 ID、时序和落地。混合坡用 V 或十字键上换装，十字键下倒带。确认切换只影响本席，保留速度、体力、分数并重查支撑。

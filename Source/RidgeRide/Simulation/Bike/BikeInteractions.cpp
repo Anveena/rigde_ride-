@@ -292,6 +292,30 @@ bool FBikeInteractions::Separate(FBikeSimulation& A, FBikeSimulation& B)
     return true;
 }
 
+void FBikeInteractions::RetireTarget(FBikeSimulation& Owner,FRideIdentity Departed)
+{
+    // A roster change is a committed boundary. The new roster must also
+    // be able to restore the previous pose and every reachable rewind frame.
+    auto Retire=[&](FTossState& Toss,uint64 Step)
+    {
+        if (Toss.TargetPlayer!=Departed.Player || Toss.TargetGeneration!=Departed.Generation) return;
+        Toss.Target=INDEX_NONE;
+        if (Toss.Active())
+        {
+            Toss.Phase=ETossPhase::Lost;
+            Toss.EndStep=Step;
+        }
+    };
+    Retire(Owner.State.Toss,Owner.StepIndex);
+    Retire(Owner.PreviousState.Toss,Owner.StepIndex ? Owner.StepIndex-1 : 0);
+    for (int32 I=1;I<=Owner.HistoryCount;++I)
+    {
+        constexpr int32 Capacity=FBikeSimulation::HistoryCapacity;
+        auto& Frame=Owner.History[(Owner.HistoryHead+Capacity-I)%Capacity];
+        Retire(Frame.State.Toss,Frame.RecordedStep);
+    }
+}
+
 bool FBikeInteractions::Order(TArrayView<FBikeSimulation*> Bikes)
 {
     // Check the complete roster before publishing any changes. Compare IDs

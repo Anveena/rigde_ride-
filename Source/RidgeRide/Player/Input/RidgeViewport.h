@@ -56,6 +56,7 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FWorldCycle;
     friend class FGearCycle;
+    friend struct FGridVisibility;
     friend struct FPreviewFixture;
 #endif
     void ResumeRide();

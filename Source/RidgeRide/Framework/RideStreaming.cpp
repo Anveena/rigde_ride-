@@ -520,8 +520,15 @@ bool FRideStreaming::Begin(TArrayView<FBikeSimulation*> Bikes,uint64 SafeStep)
             // in the optional corridor, including the fan swept while turning.
             const double Next=Speed+(R.bGrounded && !Rewind ? 0. : Defaults.CleanSpeedGain);
             const double Future=FMath::Max(Sight,1200.+.75*Next+Next*Next/800.);
-            const double Angle=FMath::Abs(FMath::FindDeltaAngleDegrees(Bike->GetPreviousState().TravelYaw,R.TravelYaw));
-            const double Fan=Future*FMath::Sin(FMath::DegreesToRadians(FMath::Min(35.,Angle*S.Slowest/FBikeSimulation::Step)));
+            // The velocity heading lags the handlebar during turn-in. Allow
+            // for a ramp from straight to full steering during a read, then
+            // use the faster observed rotation. Only widen optional requests.
+            const auto& Previous=Bike->GetPreviousState();
+            const double Angle=FMath::Max(
+                FMath::Abs(FMath::FindDeltaAngleDegrees(Previous.TravelYaw,R.TravelYaw)),
+                FMath::Abs(FMath::FindDeltaAngleDegrees(Previous.Yaw,R.Yaw)));
+            const double Rate=FMath::Max(.5*Defaults.SteerRate,Angle/FBikeSimulation::Step);
+            const double Fan=Future*FMath::Sin(FMath::DegreesToRadians(FMath::Min(35.,Rate*S.Slowest)));
             const FVector Tip=P+Dir*(Future+Next*S.Slowest);
             const FVector Side=FVector(-Dir.Y,Dir.X,0.)*Fan;
             const FBox Corridor=(FBox(Tail,Tail)+P)+(Tip+Side)+(Tip-Side);

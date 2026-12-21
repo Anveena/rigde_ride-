@@ -61,6 +61,7 @@ public:
     // Called once after all riders finish the same fixed step.
     static constexpr double TossRange = 1200.;
     static bool Order(TArrayView<FBikeSimulation*> Bikes);
+    static void RetireTarget(FBikeSimulation& Owner,FRideIdentity Departed);
     static void Resolve(TArrayView<FBikeSimulation*> Bikes, TConstArrayView<FRideCapsule> Branches = {},
         TArray<FRideInteraction>* Events = nullptr);
     static bool InReach(const FRideState& Attacker, const FRideState& Target, int32 Side);

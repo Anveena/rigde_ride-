@@ -535,6 +535,8 @@ void URidgeViewport::Submit(int32 Seat, const FRideInputEvent& Event) const
 {
     if (ARidgeBike* Bike = FindBike(Seat))
     {
+        const auto* Mode=GetWorld()->GetAuthGameMode<ARidgeGameMode>();
+        if (Mode && Mode->HasInputSource(Seat)) return;
         Bike->SubmitInput(Event);
     }
 }

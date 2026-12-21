@@ -5,6 +5,7 @@
 #include "Gameplay/Training/RidePractice.h"
 #include "Debug/RideTrace.h"
 #include "RideClock.h"
+#include "RideGrid.h"
 #include "Gameplay/Training/PracticeLayout.h"
 #include "RidgeGameMode.generated.h"
 
@@ -25,6 +26,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void RestartPlayer(AController* NewPlayer) override;
     void BeginRidePrototype();
+    bool BeginGrid(uint64 Round,TConstArrayView<FRideEntrant> Entries);
+    bool LeaveGrid(uint64 Round,FRideIdentity Id);
+    bool HasInputSource(int32 Seat) const;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     void SaveTraces(const TCHAR* Reason);
     const FRideTrace* Trace(int32 Seat) const { return Traces.IsValidIndex(Seat) ? &Traces[Seat] : nullptr; }
@@ -48,6 +52,8 @@ public:
     bool IsThreatened(const ARidgeBike* Target) const;
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FWorldCycle;
+    friend class FGridRun;
+    TSharedPtr<class FGridRun> GridTest;
     friend class FStreamCycle;
     friend class FStreamMatrix;
     friend class FStreamDualLive;
@@ -64,6 +70,14 @@ private:
     UPROPERTY()
     TObjectPtr<UMaterialInstanceDynamic> TrainingLaneMaterial;
     TArray<FRideTrace> Traces;
+    TArray<TWeakObjectPtr<ARidgeBike>> TraceOwners;
+    TSharedPtr<struct FRideGrid> Grid;
+    void CloseGrid();
+    void BeginRide();
+    void PrimeGrid();
+    void StartGridRider(ARidgeBike& Rider);
+    void UpdateGridDisplay();
+    bool QueueGridInput();
     RidePractice::ELayout PracticeMode = RidePractice::ELayout::Free;
     RidePractice::FSetup Lab;
     TArray<TWeakObjectPtr<ARidgeBike>> Partners;

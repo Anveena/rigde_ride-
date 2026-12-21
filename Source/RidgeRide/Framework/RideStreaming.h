@@ -37,6 +37,7 @@ private:
     TUniquePtr<FState> State;
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FStreamCycle;
+    friend class FGridRun;
     friend class FStreamMatrix;
     friend class FStreamDualLive;
     friend class FStreamView;
