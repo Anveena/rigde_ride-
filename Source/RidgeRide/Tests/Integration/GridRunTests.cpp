@@ -178,13 +178,28 @@ void FGridRun::Before(TArrayView<FBikeSimulation*> Bikes)
 {
     ++Attempts;
     Events.Reset();
-    const auto Gen=FRideWorld::Get().Contacts.ForQuery().Generation();
+    const auto& World=FRideWorld::Get();
+    const auto Gen=World.Contacts.ForQuery().Generation();
     if (Gen!=Binding)
     {
-        Check(Snapshot.Bind(FRideTravel::WorldId(),Round,TEXT("grid-v1")+RidgeCatalog::EquipmentVersion()),TEXT("bind"));
-        // The production snapshot retains the random world instance key.
-        // Only comparison hashes use the fixed fixture key across processes.
-        Check(Reference.Bind(27000,Round,TEXT("grid-v1")),TEXT("comparison bind"));
+        if (!Binding)
+        {
+            BoundWorld=FRideTravel::WorldId();
+            BoundEquipment=RidgeCatalog::EquipmentVersion();
+            Check(Snapshot.Bind(BoundWorld,Round,TEXT("grid-v1")+BoundEquipment),TEXT("bind"));
+            // Only comparison hashes use the fixed fixture key across processes.
+            Check(Reference.Bind(27000,Round,TEXT("grid-v1")),TEXT("comparison bind"));
+            Check(!Snapshot.RefreshTestWindow(BoundWorld,Round+1) &&
+                  !Snapshot.RefreshTestWindow(0,Round),TEXT("foreign binding"));
+        }
+        else
+        {
+            // Only the object slots (including historical tokens) change on publication.
+            Check(BoundWorld==FRideTravel::WorldId() &&
+                  BoundEquipment.Equals(RidgeCatalog::EquipmentVersion(),ESearchCase::CaseSensitive) &&
+                  Snapshot.RefreshTestWindow(BoundWorld,Round) && Reference.RefreshTestWindow(27000,Round),
+                  TEXT("window refresh"));
+        }
         Binding=Gen;
     }
     bool Hit=false;

@@ -24,10 +24,10 @@ PHASES = ("AA","AAReview","AB","ABReview")
 METRICS = "read_ms parse_ms reference_ms convert_ms index_ms mesh_ms create_ms ready_ms draw_ms peak_mib steady_mib messages_ms frame_ms_p95 us_p95".split()
 
 
-def sequence(phase):
+def sequence(phase, *, runtime=False):
     for load in LOADS:
         for n in range(6):
-            order=[tag+v for v in "ABCDR" for tag in "NO"]
+            order=[tag+v for v in ("R" if runtime else "ABCDR") for tag in "NO"]
             if bool(n%2) != phase.endswith("Review"):
                 order.reverse()
             for label in order:
@@ -130,10 +130,11 @@ def cpu(dest):
         return dict(mean_pct=None,peak_pct=None,missing=True,errors=[str(exc)])
 
 
-def collect(root, candidate, reference, phases=PHASES):
+def collect(root, candidate, reference, phases=PHASES, *, frozen=None, runtime=False):
     scratch=base.ROOT/"Saved/Temp/Tests"
     scratch.mkdir(exist_ok=True,parents=True)
-    source=candidate/"RidgeRide/Maps"
+    source=(frozen or candidate)/"RidgeRide/Maps"
+    require(not runtime or frozen, "runtime migration requires the frozen control")
     inventory=read_table(REPORTS/"P0/P7Baseline704/fixtures.csv")
     with TemporaryDirectory(dir=scratch) as tmp:
         temp=Path(tmp)
@@ -148,7 +149,7 @@ def collect(root, candidate, reference, phases=PHASES):
                 f.write_text(base.INPUT,encoding="ascii")
                 require(f.read_bytes()==(ORIGINAL/f.name).read_bytes(),"input")
             previous=None
-            for index,name in enumerate(sequence(phase),1):
+            for index,name in enumerate(sequence(phase,runtime=runtime),1):
                 case,seat,rep,label=name.split("-")
                 tag,v=label
                 if case!=previous:
@@ -158,9 +159,14 @@ def collect(root, candidate, reference, phases=PHASES):
                     files,_=base.fixture(case,source,temp)
                     hashes={r["file"]:r["sha256"] for r in inventory if r["case"]==case}
                     require({k:base.digest(files[k]) if k in files else "absent" for k in base.STREAMS}==hashes,case)
+                    if runtime:
+                        migrated,_=base.fixture(case,candidate/"RidgeRide/Maps",temp)
                     previous=case
-                target=copies["N" if phase.startswith("AA") else tag]
+                side="N" if phase.startswith("AA") else tag
+                target=copies[side]
                 payload=files if v=="R" else empty
+                if runtime and side=="N":
+                    payload=migrated
                 for filename in base.STREAMS:
                     path=target/"RidgeRide/Maps"/filename
                     if filename in payload:
@@ -184,7 +190,7 @@ def collect(root, candidate, reference, phases=PHASES):
                         raise
 
 
-def report_matrix(root,out):
+def report_matrix(root,out, *, runtime=False):
     refs=controls()
     reference=reference_group(read(root/"O-BuildInfo.json"))
     raw,errors,issues={},[],set()
@@ -197,7 +203,7 @@ def report_matrix(root,out):
         table=raw[phase]={}
         tails=[]
         last=0
-        for i,name in enumerate(sequence(phase),1):
+        for i,name in enumerate(sequence(phase,runtime=runtime),1):
             dest=root/phase/name
             try:
                 header=read(root/phase/(name+".json"))
@@ -239,8 +245,9 @@ def report_matrix(root,out):
     if changes:
         write_table(out/"counter-differences.csv",changes)
     details=[]
+    pairs=["O"+v+"-N"+v for v in "RABCD"]+["NA-NB","NA-NC","NA-ND","NB-ND","NC-ND"]
     for load in LOADS:
-        for p in ["O"+v+"-N"+v for v in "RABCD"]+["NA-NB","NA-NC","NA-ND","NB-ND","NC-ND"]:
+        for p in (["OR-NR"] if runtime else pairs):
             for metric in METRICS:
                 def pair(phase,labels):
                     return compare_rows(raw[phase],load,labels,metric)

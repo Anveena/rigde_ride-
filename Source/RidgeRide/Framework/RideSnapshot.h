@@ -13,6 +13,9 @@ public:
     // This does not install state. Restore still validates all IDs and dependencies.
     static bool ResumeAreas(TConstArrayView<uint8> Bytes,TArray<FVector>& Positions,TArray<FVector>& Velocities);
     bool Bind(uint64 World, uint64 Session, const FString& Dependencies);
+#if WITH_DEV_AUTOMATION_TESTS
+    bool RefreshTestWindow(uint64 World, uint64 Session);
+#endif
     bool Capture(TArrayView<FBikeSimulation*> Bikes, const FRideClock& Clock, TArray<uint8>& Bytes);
     bool Restore(TArrayView<FBikeSimulation*> Bikes, FRideClock& Clock, double Now, TConstArrayView<uint8> Bytes);
     bool Sample(TArrayView<FBikeSimulation*> Bikes, FString& State, FString& Events, FString& Contacts,

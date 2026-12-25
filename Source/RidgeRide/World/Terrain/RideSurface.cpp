@@ -103,6 +103,12 @@ namespace RideSurface
             const double Z=GradeProfile::Height(World,X,Grade);
             return {Z,FVector2D(Grade,0.)};
         }
+
+        FORCEINLINE FSurface Below(FVector Ceiling) const
+        {
+            return World.Mesh.IsEmpty() ? Base(Ceiling.X,Ceiling.Y)
+                : Map.Imported.Sample(Ceiling.X,Ceiling.Y,Ceiling.Z);
+        }
     };
 
     FSurface Sample(double X, double Y)
@@ -134,9 +140,7 @@ namespace RideSurface
 #if WITH_DEV_AUTOMATION_TESTS
         if (Probe) return Probe->Ground(Ceiling.X,Ceiling.Y);
 #endif
-        const FTerrainSource Source;
-        return Source.World.Mesh.IsEmpty() ? Source.Base(Ceiling.X,Ceiling.Y)
-            : Source.Map.Imported.Sample(Ceiling.X,Ceiling.Y,Ceiling.Z);
+        return FTerrainSource{}.Below(Ceiling);
     }
 
     FSurface Support(const FVector& P,double ReachCm,int32* Body)
@@ -148,8 +152,9 @@ namespace RideSurface
 #endif
         const double Ceiling=P.Z+ReachCm;
         FRideStreaming::Require(FBox(P,P));
-        FSurface Result=BaseSupport(FVector(P.X,P.Y,Ceiling));
-        const auto& Scene=FRideWorld::Get().Contacts.ForQuery();
+        const FTerrainSource Source;
+        FSurface Result=Source.Below(FVector(P.X,P.Y,Ceiling));
+        const auto& Scene=Source.World.Contacts.ForQuery();
         if (Scene.Bodies.IsEmpty()) return Result;
         // Generation is checked before touching the per-thread candidate view.
         const int32 Index=Scene.Support(FVector(P.X,P.Y,Ceiling),Result.Height,Result.Gradient,&Cursor);

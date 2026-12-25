@@ -9,6 +9,51 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlacementIdentityTest,"RidgeRide.Capacity.Iden
 
 bool FPlacementIdentityTest::RunTest(const FString&)
 {
+    ObjectAssembly::FLabelPrefix Prefix;
+    const auto SameId=[&](const std::string& Name)
+    {
+        const uint64 Expected=ObjectAssembly::ObjectId(Name) ? ObjectAssembly::StableId(Name) : 0;
+        return ObjectAssembly::CheckedId(Name)==Expected && ObjectAssembly::CheckedId(Name,&Prefix)==Expected;
+    };
+    for (int I=0;I<256;++I)
+    {
+        const std::string Byte(1,char(I));
+        if (!TestTrue(TEXT("Instance byte and case folding"),SameId(Byte) && SameId("A"+Byte+"b"))) return false;
+    }
+    if (!TestTrue(TEXT("Instance length and reserved name"),SameId("") && SameId("nOnE") && SameId("None0") &&
+        SameId(std::string(96,'Z')) && SameId(std::string(97,'a')))) return false;
+
+    // Invalid bytes must be rejected on both a prefix hit and a miss.
+    for (int I=0;I<256;++I)
+    {
+        const std::string Byte(1,char(I));
+        if (!TestTrue(TEXT("Prefix boundary and reuse"),SameId("Leading_") &&
+            SameId("Leading_"+Byte) && SameId("Leading_"+Byte+"Tail") &&
+            SameId("Leading"+Byte+"Tail") && SameId("Leading_2"))) return false;
+    }
+    if (!TestTrue(TEXT("Cached prefix and length changes"),SameId("Leading") &&
+        SameId("Leading_Ab") && SameId("lEADING_ab") &&
+        SameId("lEADING_"+std::string(88,'q')) && SameId("lEADING_"+std::string(89,'q')))) return false;
+
+    FInstanceLabelIndex Index;
+    TArray<uint64> Keys;
+    for (uint64 Id=1;Keys.Num()<65;++Id)
+    {
+        if ((GetTypeHash(Id)&255)!=255) continue;
+        const int64 Offset=(int64(1)<<33)+Keys.Num();
+        Keys.Add(Id);
+        if (!TestTrue(TEXT("Colliding label retains its first offset"),
+            Index.FindOrAdd(Id,Offset)==Offset && Index.FindOrAdd(Id,0)==Offset)) return false;
+    }
+    auto Copy=Index;
+    Index.Reset();
+    if (!TestTrue(TEXT("Reset and reuse"),Index.IsEmpty() && !Index.Contains(Keys[0]) &&
+        Index.FindOrAdd(Keys[0],0)==0 && !Copy.Contains(0) && Copy.Num()==Keys.Num())) return false;
+    for (int32 I=0;I<Keys.Num();++I)
+    {
+        const int64* Offset=Copy.Find(Keys[I]);
+        if (!TestTrue(TEXT("Collision chain after growth and copy"),Offset && *Offset==(int64(1)<<33)+I)) return false;
+    }
     const auto& World=FRideWorld::Get();
     const auto& Scene=World.Contacts;
     TMap<uint64,TSet<uint64>> Seen;
@@ -57,7 +102,7 @@ bool FSpatialCapacityTest::RunTest(const FString&)
             Links+=int64(Cell.Supports.Num())+Cell.Solids.Num()+Cell.Volumes.Num();
             for (const auto& Tile : Cell.Tiles) Fine+=Tile.Num();
         }
-        for (const auto& Body : Scene.Bodies) Faces+=Body.UpwardFaces.Num();
+        for (int32 I=0;I<Scene.Bodies.Num();++I) Faces+=Scene.SupportFaces(I).Num();
         AddInfo(FString::Printf(TEXT("Spatial %s bodies=%d cells=%d links=%lld fine=%lld faces=%lld tileRemaining=%d"),
             Stage,Scene.Bodies.Num(),Scene.Cells.Num(),Links,Fine,Faces,Scene.TileBudget));
         return Links;
@@ -115,7 +160,7 @@ bool FSpatialCapacityTest::RunTest(const FString&)
         {
             if (D>=0 && !AddFaces(1,Bytes)) return false;
             int64 Faces=0;
-            for (const auto& Body : Scene.Bodies) Faces+=Body.UpwardFaces.Num();
+            for (int32 I=0;I<Scene.Bodies.Num();++I) Faces+=Scene.SupportFaces(I).Num();
             if (!TestTrue(TEXT("All upward faces retained"),Faces==4*1024*1024+D)) return false;
             Audit(TEXT("FaceBudget"),Scene);
         }

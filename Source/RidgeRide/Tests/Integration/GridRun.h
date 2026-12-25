@@ -31,6 +31,8 @@ private:
     double Begin=FPlatformTime::Seconds();
     FDelegateHandle Draw;
     FRideSnapshot Snapshot,Reference;
+    FString BoundEquipment;
+    uint64 BoundWorld=0;
     FGridVisibility Visibility;
     TArray<FRideInteraction> Events;
     TArray<uint8> Prior,Old;

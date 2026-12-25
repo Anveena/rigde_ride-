@@ -2,6 +2,7 @@
 
 #include "Debug/RideBaseline.h"
 #include "World/Terrain/WorldDefinition.h"
+#include <array>
 #include <string>
 
 // Native assembly is shared with development-only protocol equivalence tests.
@@ -35,6 +36,57 @@ namespace ObjectAssembly
         return Hash;
     }
 
+    // Per assembly, remember one fully checked run of leading bytes. Compare
+    // the bytes themselves, never a hash, before continuing the stable ID.
+    struct FLabelPrefix
+    {
+        uint64 Bytes=0, Hash=0;
+    };
+
+    inline uint64 CheckedId(const std::string& Name,FLabelPrefix* Prefix=nullptr)
+    {
+        static constexpr auto Fold=[]
+        {
+            std::array<uint8,256> Table{};
+            for (int C='A';C<='Z';++C) Table[C]=uint8(C+'a'-'A');
+            for (int C='a';C<='z';++C) Table[C]=uint8(C);
+            for (int C='0';C<='9';++C) Table[C]=uint8(C);
+            Table['_']='_';
+            return Table;
+        }();
+        if (Name.empty() || Name.size()>96 || Fold[uint8(Name.front())]<'a' ||
+            (Name.size()==4 && !FCStringAnsi::Stricmp(Name.c_str(),"none"))) return 0;
+        uint64 Id=Basis;
+        size_t I=0;
+        if (Prefix && Name.size()>=sizeof(Prefix->Bytes))
+        {
+            uint64 Bytes;
+            FMemory::Memcpy(&Bytes,Name.data(),sizeof(Bytes));
+            if (Prefix->Bytes==Bytes && Prefix->Hash)
+            {
+                Id=Prefix->Hash;
+                I=sizeof(Bytes);
+            }
+            else
+            {
+                for (;I<sizeof(Bytes);++I)
+                {
+                    const uint8 B=Fold[uint8(Name[I])];
+                    if (!B) return 0;
+                    Id=Mix(Id,B);
+                }
+                *Prefix={Bytes,Id};
+            }
+        }
+        for (;I<Name.size();++I)
+        {
+            const uint8 B=Fold[uint8(Name[I])];
+            if (!B) return 0;
+            Id=Mix(Id,B);
+        }
+        return Id;
+    }
+
     inline std::string LegacyPart(const std::string& Role,const FContactMesh& Mesh)
     {
         uint64 Hash=Basis;
@@ -48,14 +100,19 @@ namespace ObjectAssembly
         return Role+"_"+TCHAR_TO_ANSI(*FString::Printf(TEXT("%016llx"),Hash));
     }
 
-    inline uint64 Remember(FContactScene& Scene,const std::string& Label,bool Unique,uint64 Expected=0)
+    inline uint64 StoreLabel(FContactScene& Scene,const std::string& Label,uint64 Id,bool Unique,uint64 Expected)
     {
-        const uint64 Id=StableId(Label);
         if (!Id || (Expected && Id!=Expected)) return 0;
         const int64 Offset=Scene.Labels.Num();
-        if (Scene.Instances.FindOrAdd(Id,Offset)!=Offset) return Unique ? 0 : Id;
+        const int64 Stored=Scene.Instances.FindOrAdd(Id,Offset);
+        if (Stored!=Offset) return Unique || Stored==INDEX_NONE ? 0 : Id;
         Scene.Labels.Append(Label.c_str(),int64(Label.size()+1));
         return Id;
+    }
+
+    inline uint64 Remember(FContactScene& Scene,const std::string& Label,bool Unique,uint64 Expected=0)
+    {
+        return StoreLabel(Scene,Label,StableId(Label),Unique,Expected);
     }
 
     template<class T> bool Triple(const T& Values,FVector& V)
@@ -141,6 +198,39 @@ namespace ObjectAssembly
         TArray<FWorldVisual> Visuals;
     };
 
+    // Scoped to the immutable part of one load. Borrow only the templates,
+    // never text owned by a chunk, which expires before the next block.
+    class FDefinitionCursor
+    {
+        struct FEntry
+        {
+            FName Key;
+            const FTemplate* Value=nullptr;
+        };
+        FEntry Recent,Previous;
+
+    public:
+        FName KeyFor(const std::string& Text) const
+        {
+            if (Recent.Value && Text==Recent.Value->KeyText) return Recent.Key;
+            if (Previous.Value && Text==Previous.Value->KeyText) return Previous.Key;
+            return FName(Text.c_str(),FNAME_Find);
+        }
+
+        const FTemplate* Find(const TMap<FName,FTemplate>& Definitions,FName Key)
+        {
+            if (Recent.Value && Key==Recent.Key) return Recent.Value;
+            if (Previous.Value && Key==Previous.Key) return Previous.Value;
+            const FTemplate* Result=Definitions.Find(Key);
+            if (Result)
+            {
+                Previous=Recent;
+                Recent={Key,Result};
+            }
+            return Result;
+        }
+    };
+
     struct FAssembly
     {
         FRideWorld& World;
@@ -150,6 +240,8 @@ namespace ObjectAssembly
         int64 Faces=0;
         FBox Bounds{ForceInit};
         uint64 First=0,Last=0;
+        int32 ExpectedCount=0;
+        FLabelPrefix LastPrefix;
 
         explicit FAssembly(FRideWorld& InWorld) : World(InWorld) {}
 
@@ -179,6 +271,7 @@ namespace ObjectAssembly
             if (Remaining<TableBytes || Minimum>(Remaining-TableBytes)/Count ||
                 Parts>MAX_int32/Count || Views>MAX_int32/Count) return false;
             Remaining-=TableBytes;
+            ExpectedCount=Count;
             World.Contacts.Instances.Reserve(Count);
             World.Contacts.Bodies.Reserve(Parts*Count);
             World.Visuals.Reserve(Views*Count);
@@ -186,7 +279,8 @@ namespace ObjectAssembly
         }
 
         bool Place(const std::string& Label,FName Key,const FVector& Origin,double Yaw,
-                   const std::string* Reference=nullptr,uint64 Expected=0)
+                   const std::string* Reference=nullptr,uint64 Expected=0,
+                   FDefinitionCursor* Cursor=nullptr)
         {
             const FTemplate* Def;
             uint64 Id;
@@ -196,9 +290,17 @@ namespace ObjectAssembly
             Failure=TEXT("");
             {
                 RIDGE_PHASE(Reference);
-                Def=Definitions.Find(Key);
-                if (!Def || (Reference && *Reference!=Def->KeyText) || !ObjectId(Label)) return false;
-                Id=Remember(World.Contacts,Label,true,Expected);
+                Def=Cursor ? Cursor->Find(Definitions,Key) : Definitions.Find(Key);
+                // FName equality alone is insufficient for a case-sensitive reference.
+                if (!Def || (Reference && *Reference!=Def->KeyText)) return false;
+                Id=CheckedId(Label,&LastPrefix);
+                if (!Id) return false;
+                // Reserve inside the measured phase. The index uses at most
+                // 32 of the 64 budgeted bytes per entry. Cap the initial hint
+                // and continue charging every actual name, including its NUL.
+                if (!First && ExpectedCount)
+                    World.Contacts.Labels.Reserve(int64(ExpectedCount)*FMath::Min<int64>(Label.size()+1,16));
+                Id=StoreLabel(World.Contacts,Label,Id,true,Expected);
                 if (!Id) { Failure=TEXT(" duplicate or conflicting stable_id"); return false; }
             }
             if (!First) First=Id;

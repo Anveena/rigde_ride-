@@ -27,6 +27,19 @@ namespace
     {
         return FMath::Clamp(FMath::FloorToInt32((P-CellIndex*CellSize)/TileSize),0,TilesPerSide-1);
     }
+
+    FORCEINLINE bool OutsideProjection(const FVector& P,const FSupportFace& Face)
+    {
+#if PLATFORM_CPU_X86_FAMILY && PLATFORM_ENABLE_VECTORINTRINSICS
+        // Compare both axes in double precision. Points on the expanded bounds are included.
+        const auto XY=_mm_set_pd(P.Y,P.X);
+        const auto Low=_mm_set_pd(Face.Min.Y,Face.Min.X);
+        const auto High=_mm_set_pd(Face.Max.Y,Face.Max.X);
+        return _mm_movemask_pd(_mm_or_pd(_mm_cmplt_pd(XY,Low),_mm_cmpgt_pd(XY,High)))!=0;
+#else
+        return P.X<Face.Min.X || P.X>Face.Max.X || P.Y<Face.Min.Y || P.Y>Face.Max.Y;
+#endif
+    }
 }
 
 void FContactScene::IndexSupport(FCell& Target,FIntPoint Key,int32 Index,int64& Bytes)
@@ -81,9 +94,11 @@ bool FContactScene::AddBody(FContactBody&& V,int64* Remaining)
     // Reserve for the worst case before publishing anything. Release overlap after insertion.
     if (Links>MAX_int32-Previous || Links*(LinkBytes+CellBytes)>Bytes) return false;
     Bytes-=Links*(LinkBytes+CellBytes);
+    V.FacePage=INDEX_NONE;
+    V.FirstFace=V.FaceCount=0;
     if (V.Role==EContactRole::Support)
     {
-        V.UpwardFaces.Reset();
+        TArray<FSupportFace>* Page=nullptr;
         const int32 TriangleCount=V.Indices.Num()/3;
         const int32 Available=int32(FMath::Min<int64>(FaceBudget==INDEX_NONE ? TriangleCount : FaceBudget,Bytes/FaceBytes));
         IndexError=TEXT("FaceBudget: upward face capacity");
@@ -93,16 +108,37 @@ bool FContactScene::AddBody(FContactBody&& V,int64* Remaining)
             const FVector B=V.Points[V.Indices[J+1]], C=V.Points[V.Indices[J+2]];
             const FVector U=B-A, Edge=C-A, N=U^Edge;
             if (N.Z<=1.e-8) continue;
-            if (V.UpwardFaces.Num()>=Available) return false;
-            // Bound speculation on mixed meshes. Back faces alone need no storage.
-            if (V.UpwardFaces.IsEmpty() && TriangleCount<=16)
-                V.UpwardFaces.Reserve(FMath::Min(TriangleCount-J/3,Available));
+            if (V.FaceCount>=Available)
+            {
+                // A failed insertion must not retain a partial span.
+                if (Page)
+                {
+                    if (V.FirstFace) Page->SetNum(V.FirstFace);
+                    else FacePages.Pop();
+                }
+                return false;
+            }
+            if (!Page)
+            {
+                // Aim for 32 KiB pages, but never split a body. Wait for the
+                // first upward face so back faces alone need no storage.
+                const int32 Used=FacePages.IsEmpty()?0:FacePages.Last().Num();
+                if (!Used || (Used>=TargetFaces/2 && TriangleCount-J/3>TargetFaces-Used))
+                {
+                    auto& Fresh=FacePages.AddDefaulted_GetRef();
+                    Fresh.Reserve(FMath::Clamp(Used,1,TargetFaces));
+                }
+                Page=&FacePages.Last();
+                V.FacePage=FacePages.Num()-1;
+                V.FirstFace=Page->Num();
+            }
             const FVector2D Lo(A.ComponentMin(B).ComponentMin(C)), Hi(A.ComponentMax(B).ComponentMax(C));
             const FVector2D Margin=(Hi-Lo)*3.e-7+FVector2D(1.e-6,1.e-6);
-            V.UpwardFaces.Add(FSupportFace{A,U,Edge,N,Lo-Margin,Hi+Margin});
+            Page->Add(FSupportFace{A,U,Edge,N,Lo-Margin,Hi+Margin});
+            ++V.FaceCount;
         }
-        if (FaceBudget!=INDEX_NONE) FaceBudget-=V.UpwardFaces.Num();
-        Bytes-=V.UpwardFaces.Num()*FaceBytes;
+        if (FaceBudget!=INDEX_NONE) FaceBudget-=V.FaceCount;
+        Bytes-=V.FaceCount*FaceBytes;
     }
     const int32 Index=Bodies.Add(MoveTemp(V));
     for (int32 X=Min.X;X<=Max.X;++X)
@@ -165,12 +201,21 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
 {
     // The caller supplies an upper bound from the current wheel or board.
     // Never choose an overhead layer merely because it has the largest Z.
+    // The immutable face remains valid until this query returns. Only the
+    // winning face contributes a gradient, and a miss keeps the terrain's.
+    const FSupportFace* Best=nullptr;
+#if WITH_DEV_AUTOMATION_TESTS
+    // A synchronous support query stays in the same thread and step.
+    auto* const Queries=RideBaseline::Current;
+#endif
     int32 Found=INDEX_NONE;
     const FIntPoint Fine(FMath::FloorToInt32(P.X/TileSize),FMath::FloorToInt32(P.Y/TileSize));
     TConstArrayView<int32> List;
     if (Cursor && Cursor->Generation==Generation() && Cursor->Key==Fine)
     {
-        RIDGE_COUNT(CacheHits,1);
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Queries) ++Queries->CacheHits;
+#endif
         List=Cursor->List;
     }
     else
@@ -183,13 +228,17 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
         }
         if (Cursor)
         {
-            RIDGE_COUNT(CacheMisses,1);
+#if WITH_DEV_AUTOMATION_TESTS
+            if (Queries) ++Queries->CacheMisses;
+#endif
             Cursor->Generation=Generation();
             Cursor->Key=Fine;
             Cursor->List=List;
         }
     }
-    RIDGE_COUNT(Candidates,List.Num());
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Queries) Queries->Candidates+=List.Num();
+#endif
     for (int32 I : List)
     {
         const auto& Body=Bodies[I];
@@ -202,10 +251,16 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
         const double MX=(B.Max.X-B.Min.X)*3.e-7+1.e-6;
         const double MY=(B.Max.Y-B.Min.Y)*3.e-7+1.e-6;
         if (P.X<B.Min.X-MX || P.X>B.Max.X+MX || P.Y<B.Min.Y-MY || P.Y>B.Max.Y+MY) continue;
-        for (const auto& Face : Body.UpwardFaces)
+        // The published body's face span is immutable for the entire query.
+        const int32 Size=Body.FaceCount;
+        if (!Size) continue;
+        const auto* First=FacePages[Body.FacePage].GetData()+Body.FirstFace;
+        for (const auto& Face : MakeArrayView(First,Size))
         {
-            if (P.X<Face.Min.X || P.X>Face.Max.X || P.Y<Face.Min.Y || P.Y>Face.Max.Y) continue;
-            RIDGE_COUNT(Triangles,1);
+            if (OutsideProjection(P,Face)) continue;
+#if WITH_DEV_AUTOMATION_TESTS
+            if (Queries) ++Queries->Triangles;
+#endif
             const FVector& A=Face.A;
             const FVector& U=Face.U;
             const FVector& V=Face.V;
@@ -215,11 +270,12 @@ int32 FContactScene::Support(const FVector& P, double& Height, FVector2D& Gradie
                 (Z>Height || (Z==Height && Found!=INDEX_NONE && ContactBefore(Body,Bodies[Found]))))
             {
                 Height=Z;
-                Gradient=FVector2D(-N.X/N.Z,-N.Y/N.Z);
+                Best=&Face;
                 Found=I;
             }
         }
     }
+    if (Best) Gradient=FVector2D(-Best->Normal.X/Best->Normal.Z,-Best->Normal.Y/Best->Normal.Z);
     return Found;
 }
 

@@ -47,11 +47,14 @@ struct FContactBody : FContactMesh
     EContactRole Role{};
     uint8 Layer=5; // Object for legacy eager assembly.
     int32 Material=0;
-    TArray<FSupportFace> UpwardFaces;
     bool Before(const FContactBody& Other) const
     {
         return Id!=Other.Id ? Id<Other.Id : PartId<Other.PartId;
     }
+private:
+    friend struct FContactScene;
+    // Relative to the owning scene. AddBody rebuilds the span from geometry.
+    int32 FacePage=INDEX_NONE, FirstFace=0, FaceCount=0;
 };
 
 struct FWorldHit
@@ -74,6 +77,59 @@ struct FVolumeQuery
     TArray<FVolumeSpan,TInlineAllocator<8>> Spans;
 };
 
+// Instance labels are inserted once during assembly and never removed individually.
+// Keep insertion order for enumeration. A zero bucket is empty, others hold index + 1.
+class FInstanceLabelIndex
+{
+    TArray<TPair<uint64,int64>> Entries;
+    TArray64<uint32> Buckets;
+
+    uint32 Slot(uint64 Id) const
+    {
+        const uint32 Mask=uint32(Buckets.Num()-1);
+        uint32 I=GetTypeHash(Id)&Mask;
+        while (Buckets[I] && Entries[Buckets[I]-1].Key!=Id) I=(I+1)&Mask;
+        return I;
+    }
+
+public:
+    void Reserve(int32 Count)
+    {
+        if (int64(Count)*2<=Buckets.Num()) return;
+        Entries.Reserve(Count);
+        // At most four buckets per key, within the assembly's existing table allowance.
+        Buckets.Reset();
+        Buckets.AddZeroed(FMath::RoundUpToPowerOfTwo64(uint64(Count)*2));
+        for (int32 I=0;I<Entries.Num();++I) Buckets[Slot(Entries[I].Key)]=I+1;
+    }
+
+    int64 FindOrAdd(uint64 Id,int64 Offset)
+    {
+        if (int64(Entries.Num())*2>=Buckets.Num() && Entries.Num()<MAX_int32)
+            Reserve(Entries.Num()+1);
+        uint32& Index=Buckets[Slot(Id)];
+        if (Index) return Entries[Index-1].Value;
+        if (Entries.Num()==MAX_int32) return INDEX_NONE;
+        Index=Entries.Emplace(Id,Offset)+1;
+        return Offset;
+    }
+
+    const int64* Find(uint64 Id) const
+    {
+        if (Entries.IsEmpty()) return nullptr;
+        const uint32 Index=Buckets[Slot(Id)];
+        return Index ? &Entries[Index-1].Value : nullptr;
+    }
+
+    void Reset() { Entries.Reset(); Buckets.Reset(); }
+    bool Contains(uint64 Id) const { return Find(Id)!=nullptr; }
+    int32 Num() const { return Entries.Num(); }
+    bool IsEmpty() const { return Entries.IsEmpty(); }
+    int64 GetAllocatedSize() const { return Entries.GetAllocatedSize()+Buckets.GetAllocatedSize(); }
+    auto begin() const { return Entries.begin(); }
+    auto end() const { return Entries.end(); }
+};
+
 // Immutable after loading. No renderer, asset paths or player state.
 struct FContactScene
 {
@@ -92,7 +148,7 @@ struct FContactScene
         return HistoryKeys.IsValidIndex(Index) ? &HistoryKeys[Index] : nullptr;
     }
     // Per-world ASCII storage. Offsets survive array growth, world copies and moves.
-    TMap<uint64,int64> Instances;
+    FInstanceLabelIndex Instances;
     TArray64<ANSICHAR> Labels;
     TMap<uint64,FString> PartNames;
     FString Label(uint64 Id) const
@@ -106,14 +162,23 @@ struct FContactScene
 #endif
     // The production loader shares one byte allowance with templates and expanded geometry.
     bool AddBody(FContactBody&& Body,int64* Remaining=nullptr);
+    // Borrow only while the scene is immutable. Copies own their own pages.
+    TConstArrayView<FSupportFace> SupportFaces(int32 Index) const
+    {
+        const auto& Body=Bodies[Index];
+        if (!Body.FaceCount) return {};
+        return {FacePages[Body.FacePage].GetData()+Body.FirstFace,Body.FaceCount};
+    }
     const TCHAR* IndexError=TEXT("");
     int64 AllocatedBytes() const
     {
         int64 Total=HistoryKeys.GetAllocatedSize()+Materials.GetAllocatedSize()+Trails.GetAllocatedSize()+Bodies.GetAllocatedSize()+
             Instances.GetAllocatedSize()+Labels.GetAllocatedSize()+PartNames.GetAllocatedSize()+Cells.GetAllocatedSize();
         for (const auto& Name : PartNames) Total+=Name.Value.GetAllocatedSize();
+        Total+=FacePages.GetAllocatedSize();
+        for (const auto& Page : FacePages) Total+=Page.GetAllocatedSize();
         for (const auto& Body : Bodies)
-            Total+=Body.Points.GetAllocatedSize()+Body.Indices.GetAllocatedSize()+Body.UpwardFaces.GetAllocatedSize();
+            Total+=Body.Points.GetAllocatedSize()+Body.Indices.GetAllocatedSize();
         for (const auto& Pair : Cells)
         {
             const auto& Cell=Pair.Value;
@@ -190,6 +255,8 @@ private:
         }
     };
     TMap<FIntPoint,FCell,FDefaultSetAllocator,FCellKeys> Cells;
+    static constexpr int32 TargetFaces=32*1024/sizeof(FSupportFace);
+    TArray<TArray<FSupportFace>> FacePages;
     int32 TileBudget=1024*1024; // Conservative bound on fine-grid references.
     int32 MaxVolumesPerCell=0;
     int64 PrivateIndexBytes=INDEX_NONE;

@@ -25,8 +25,10 @@ def projection(files):
             part.ClearField("part_id")
             part.ClearField("stable_id")
     payload = bytearray()
+    inline = d.HasField("inline_block")
+    data = d.inline_block if inline else files[stream]
     for block in d.blocks:
-        original = files[stream][block.offset:block.offset + block.length]
+        original = data[block.offset:block.offset + block.length]
         require(crc32(original) == block.crc32, "input block checksum")
         chunk = pb.InstanceChunk.FromString(original)
         for item in chunk.items:
@@ -36,7 +38,12 @@ def projection(files):
         block.offset, block.length, block.crc32 = len(payload), len(encoded), crc32(encoded)
         payload.extend(encoded)
     result = dict(files)
-    result[objects], result[stream] = wire.serialize(d), payload
+    if inline:
+        require(stream not in files and len(d.blocks) == 1, "ambiguous inline payload")
+        d.inline_block = bytes(payload)
+    else:
+        result[stream] = bytes(payload)
+    result[objects] = wire.serialize(d)
     manifest = wire.unpack(files[wire.CATALOG])
     for record in manifest.files:
         if record.name in (objects, stream):

@@ -30,6 +30,9 @@ namespace
         FString Steps=TEXT("step,us,support,candidates,triangles,malloc,realloc,free,hits,misses,parse,mesh\n");
         FString States=TEXT("step,seat,x,y,z,speed,vz,yaw,grounded,down,body\n");
         FString Frames=TEXT("step,draw_ms,working_set\n");
+        // Sample the endpoints outside the timed region. Equal CPUs do not rule out preemption.
+        struct FPlacement { uint32 First, Last; uint64 Begin, Duration; };
+        FPlacement Placement[480];
         FDelegateHandle Draw;
         int32 Index=0;
         static constexpr double Origin=90000.;
@@ -79,6 +82,7 @@ namespace
             {
                 ++Index;
                 RideBaseline::FQueries Q;
+                const uint32 FirstCPU=FPlatformProcess::GetCurrentCoreNumber();
                 RideBaseline::Current=&Q;
                 const uint64 Begin=FPlatformTime::Cycles64();
                 for (auto& Sim : Riders) Sim.AdvanceTo(Origin+(Index+.25)*Dt,Tuning);
@@ -87,6 +91,7 @@ namespace
                 FBikeInteractions::Resolve(Bikes,Nearby);
                 const uint64 Duration=FPlatformTime::Cycles64()-Begin;
                 RideBaseline::Current=nullptr;
+                Placement[Index-1]={FirstCPU,FPlatformProcess::GetCurrentCoreNumber(),Begin,Duration};
                 Steps+=FString::Printf(TEXT("%d,%.4f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n"),
                     Index,FPlatformTime::ToSeconds64(Duration)*1.e6,Q.Support,Q.Candidates,Q.Triangles,
                     Q.Malloc,Q.Realloc,Q.Free,Q.CacheHits,Q.CacheMisses,Q.Parses,Q.MeshLoads);
@@ -117,6 +122,14 @@ namespace
             Save(TEXT("scale-steps.csv"),Steps);
             Save(TEXT("scale-states.csv"),States);
             Save(TEXT("scale-frames.csv"),Frames);
+            FString Cores=TEXT("step,first_cpu,last_cpu,begin_ticks,duration_ticks,us\n");
+            for (int32 I=0;I<Index;++I)
+            {
+                const auto& Row=Placement[I];
+                Cores+=FString::Printf(TEXT("%d,%u,%u,%llu,%llu,%.4f\n"),I+1,Row.First,Row.Last,
+                    Row.Begin,Row.Duration,FPlatformTime::ToSeconds64(Row.Duration)*1.e6);
+            }
+            Save(TEXT("scale-cores.csv"),Cores);
             // Automation's forced process exit can bypass AGameMode::EndPlay.
             RideBaseline::Finish();
             return true;

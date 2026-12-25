@@ -28,7 +28,7 @@ def collect(root,pkg,rollback):
         path=root/tag
         try:
             scale.exercise(SimpleNamespace(package=p,report=path,level=list(scale.LEVELS),
-                                          case=scale.CASES,mode=scale.MODES,repeats=1))
+                                          case=scale.CASES,mode=scale.MODES,repeats=1,legacy=None))
             with (root/(tag+"Report.log")).open("x",encoding="utf8") as f,redirect_stdout(f):
                 legacy.summarize(path)
                 if tag!="Base":

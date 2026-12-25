@@ -566,6 +566,13 @@ bool FRideSnapshot::Bind(uint64 World, uint64 Session, const FString& Dependenci
     return true;
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
+bool FRideSnapshot::RefreshTestWindow(uint64 World,uint64 Session)
+{
+    return Instance && World==Instance && Session==Round && References.RefreshWindow(FRideWorld::Get());
+}
+#endif
+
 bool FRideSnapshot::Roster(TArrayView<FBikeSimulation*> Bikes,TArray<FBikeSimulation*>& Sorted)
 {
     Error.Reset();

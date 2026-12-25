@@ -165,6 +165,173 @@ if ($LASTEXITCODE) { throw 'Check first divergence and hot allocations' }
 
 原五档以上一版为 Base、本次为 Candidate 执行下文五档命令。按 summary.csv 检查每行 over，并检查 display.csv 的 84 组显示。另用固定负载入口保存共同样本。复核历史超限运行 `& $py -I -B -X utf8 "$v/perf_attribution.py" "$out/History"`。默认重算 G11 与 G13 六批，保留 G13 退出码 11。追加 `--raw "$out/Compare"` 可核对新四批与 G11，另设输出目录。按 handoff.csv 的 evidence_id 对应 pairs.csv，再按轮次查 launches.csv。稳定回退必须单独归因、修复并成对复验，其余逐项保留原失败位和复核条件。不同参考包分列。
 
+## 集成版遗留复测
+
+PERF-06 在工程根持锁，按[构建交付](../ridge-build-delivery/SKILL.md)使用匹配源码、Binaries、UBT 和完整 Development 包。先完成 RACE-03 分区实验与独立原版回归。每次使用全新目录，串行采集，不与构建、其他 UE 测试或清理重叠。每条命令检查退出码、日志和对应结果。既有失败位保留，继续其他独立模块。历史资料在 [G13 原始归档](../../../Saved/Reports/Tests/Performance/G13/History01/History/Archive.md)，缺文件或夹具摘要不符时不得签收。
+
+~~~powershell
+$env:UE_59_ROOT=(Get-ItemProperty 'HKCU:/Software/Epic Games/Unreal Engine/Builds').'5.9'
+$py="$env:UE_59_ROOT/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe"
+$env:PYTHON_EXE=$py
+$pkg=Get-Content Saved/Packages/Win64/Unified/current.txt -First 1
+$ref=(Resolve-Path .user/0025_*).Path
+$old=(Resolve-Path .user/0026_*).Path
+$hist=(Resolve-Path .user/0027_*).Path
+$id='G28'+(Get-Date -Format yyyyMMddHHmmss)
+$out="$PWD/Saved/Reports/Tests/Performance/G28/$id"
+$v='Scripts/Validation'
+$s="$out/Scale"
+$trial="$PWD/Saved/Packages/Win64/Experiments/$id-Stream"
+$scratch="$PWD/Saved/Temp/Tests/$id-Stack"
+$c="$PWD/Saved/Temp/Tests/$id-Cursor"
+New-Item -ItemType Directory $out -ErrorAction Stop
+& $py -I -B -X utf8 -u "$v/perf_attribution.py" "$out/History"
+& $py -I -B -X utf8 -u "$v/perf_cursor.py" history "$out/HistoryCursor"
+& $py -I -B -X utf8 -u "$v/test_stream_multiseat.py" split $pkg "$out/$id"
+~~~
+
+### 路肩和满员热分配
+
+~~~powershell
+$test="$v/perf_hotpaths.py"
+& $py -I -B -X utf8 -u $test build $pkg $trial $scratch
+& $py -I -B -X utf8 -u $test shoulder $pkg $scratch "$out/Shoulder" $hist
+& $py -I -B -X utf8 -u $test shoulder-audit "$out/Shoulder" "$out/ShoulderAudit"
+& $py -I -B -X utf8 -u $test grid $trial $scratch "$out/Grid"
+& $py -I -B -X utf8 -u $test grid-audit "$out/Grid" "$out/GridAudit"
+~~~
+
+- [探针](../../../Scripts/Validation/perf_alloc_probe.py)只重链接独立副本。核对两份原始清单、内层程序和 probe.json。路肩用 G10 五秒样本和四秒轮胎记录。检查 maps.csv 原始差异和解码场景，Audit/Parity/summary.csv 分列原版、中间版、修复版和候选。strict.csv 和 changes.csv 逐值列出前 480 步非计时差异。0027 必须检出热分配，G14 修复版与新包状态、接触、事件和非计时字段应相同。
+- [满员](../../../Scripts/Validation/perf_hotpaths.py)沿用 RACE-03 的 20 次满员启动。每局第 121 至 1,800 步保持原 RideBaseline 整步范围，含诊断与换区。热步 Malloc、Realloc、解析、网格加载都须为零。探针扩充记录容量，自动化退出前落盘。比对 G27 Run04 的输入、逐席轨迹、事件、状态与接触。按 summary.csv 和 Saved/attempts.csv、allocations.csv 的 row 查 grid-stacks.txt 的分阶段、冷热与分配类型首栈。按赛局和 safe+1 对齐流送发布，故障重试另查 committed。加 --only Forward-2-60 可定位，不代签全量。用 grid-audit 重算 G28/Grid02 负例须返回 1，第 141 步首差。采样不签收呈现速度。
+
+### 支撑面存储
+
+修改支撑面布局或查询范围时，先以匹配的上一版完整包为 $previous，按下列顺序回归，再用当前包的独立副本在装配完成后导出逐体面数和面原始字节。沿用上文的新批次和持锁环境。只读复算使用原始 Faces 目录，输出到未存在的目录。
+
+~~~powershell
+& $py -I -B -X utf8 -u "$v/test_contact_index.py" $previous "$out/Before/Index"
+if ($LASTEXITCODE) { throw 'Previous contact index' }
+& $py -I -B -X utf8 -u "$v/test_contact_index.py" $pkg "$out/Index" "$out/Before/Index"
+if ($LASTEXITCODE) { throw 'Current contact index' }
+& $py -I -B -X utf8 "$v/perf_faces.py" run $pkg "$PWD/Saved/Temp/Tests/$id-Faces" "$out/Faces"
+if ($LASTEXITCODE) { throw 'Capture support faces' }
+& $py -I -B -X utf8 "$v/perf_faces.py" audit "$out/Faces" "$out/FacesAudit"
+if ($LASTEXITCODE) { throw 'Audit support faces' }
+& $py -I -B -X utf8 Saved/Reports/Tests/Performance/G28/G2811/negative.py
+if ($LASTEXITCODE) { throw 'Support face controls' }
+~~~
+
+密集、均匀、真实三组使用 G2810/G2810-Before2 留存的 CacheG2809 原始输出与固定摘要，缺失、摘要改变或构建清单不一致均停止该项验收。逐字段重算可能改变投影边界末位。查 faces.csv、首个不同的体、面、字段及字节，另核对状态、事件和查询。末条命令在临时副本中复验 G2811 留存的九个负例。独立探针只用于诊断，正式耗时仍取未插桩包。
+
+### 缓存和五档
+
+~~~powershell
+& $py -I -B -X utf8 -u "$v/perf_cursor.py" build $pkg $c
+& $py -I -B -X utf8 -u "$v/perf_cursor.py" run $pkg $c "$out/Cursor"
+& $py -I -B -X utf8 -u "$v/perf_cursor.py" audit "$out/Cursor" "$out/CursorAudit"
+& $py -I -B -X utf8 -u "$v/report_capacity_scale.py" Saved/Reports/Tests/WorldData/G11/Run01/Candidate "$s/Projection" --prepare $pkg
+& $py -I -B -X utf8 -u "$v/test_world_scale.py" $old "$s/Base" --legacy
+& $py -I -B -X utf8 -u "$v/test_world_scale.py" $hist "$s/Historical" --legacy
+& $py -I -B -X utf8 -u "$v/test_world_scale.py" $pkg "$s/Legacy" --legacy
+& $py -I -B -X utf8 -u "$v/test_world_scale.py" $pkg "$s/Candidate"
+& $py -I -B -X utf8 -u "$v/test_world_scale.py" $pkg "$s/Repeat"
+& $py -I -B -X utf8 "$v/report_world_scale.py" "$s/Base"
+& $py -I -B -X utf8 "$v/report_world_scale.py" "$s/Historical" "$s/Base"
+& $py -I -B -X utf8 "$v/report_world_scale.py" "$s/Legacy" "$s/Historical"
+& $py -I -B -X utf8 "$v/report_world_scale.py" "$s/Candidate"
+& $py -I -B -X utf8 "$v/report_world_scale.py" "$s/Repeat" "$s/Candidate"
+& $py -I -B -X utf8 "$v/perf_cursor.py" history "$out/Reproduced" --raw $s
+& $py -I -B -X utf8 "$v/perf_scale_bridge.py" $s "$out/ScaleAudit"
+~~~
+
+- [游标诊断](../../../Scripts/Validation/perf_cursor.py)的 history 保留退出 1，须核对 result.json 确为 30 组、200 步、1,180 命中差，496,800 条逐席状态与接触完全一致。audit 用六份旧格式集中夹具旁路重算两套失效策略，不改实际查询与校正。按 first.csv 查 cursor-stack.txt、cursor-calls.csv 与 attribution.csv，所有变化都要有对应的调用序号和旧键。故意破坏代次、坐标、席位或调用序号须拒绝。
+- [五档复算](../../../Scripts/Validation/perf_scale_bridge.py)按上文原预算审计每批 105 组和 84 组画面，另保留原严格比较器首差。检查 result.json 的 inputs_ok、verified_prefix、history_reproduced 和缺失项。观察 observations.csv、deltas.csv、differences.csv、pairs.csv 与 archive.csv。实例槽位按单部件夹具和顺序映射，核对覆盖命中的三种布局前缀与稳定键。小规模查原生明文，大规模查原生 CRC 和全量身份字段投影。旧文件没有直接导出稳定键。复算用新目录，同版成功不能抵消跨版失败。
+- 若自动化日志截断导致整批不足 105 组，先保存原始失败和整套复算。原命令换全新输出目录重跑该批全部 105 组并运行原严格比较器。独立复算可在上面的五档复算命令换新输出目录并追加 `--repeat Legacy "$s/Legacy02"`，按实际批名和路径填写，核对 sources.json。只允许整批复核缺测，不得替换完整批次、拼接样本或据耗时挑选轮次。
+
+当集成版的正式万件密集负载在引用阶段稳定回退，用[相邻版本专项](../../../Scripts/Validation/perf_reference.py)独立核对改动。两包都须能读取当前身份格式，保留 0025 的原始对照和失败，勿用本组替换。原始定位见 [G28 报告](../../../Saved/Reports/Tests/Performance/G28/G28.md)。装配变动加跑 [DATA-03](../ridge-world-data/SKILL.md#身份名称池与容量)，无完整 AllocG1406 时用 G15/Old02 原始数据复算历史项，另存相邻两版完整现格式容量结果。
+
+```powershell
+$previous=(Resolve-Path 'Saved/Packages/Win64/Unified/CacheG2806').Path
+& $py -I -B -X utf8 -u "$v/perf_reference.py" "$out/Ref" --package $pkg --reference $previous
+$measured=$LASTEXITCODE
+& $py -I -B -X utf8 -u "$v/perf_reference.py" "$out/RefAudit" --from-raw "$out/Ref"
+if ($LASTEXITCODE -ne $measured -or $measured) { throw "Check Ref and RefAudit, measured $measured" }
+```
+
+四批 AA、AAReview、AB、ABReview 各 12 次，顺序取 G13 正式 R 的 dense-1。每侧一次普通启动、五次热启动，按原 14 项门限判断。检查 plan.json、原始载荷与命令、版本、计数差、活动 CPU、各批 runs.csv 和 tails.csv。result.json 的 reference 仅表示引用阶段，其他项见 comparisons.json。查看同版波动、两个差值与超限位。装配测试同时校验全部单字节、非法名称、大小写、保留词、碰撞链、扩容和重置，任一失配均为功能失败。
+
+### L1 密集单人独立复核
+
+五档主批和同版复测完成后，用 [perf_focus.py](../../../Scripts/Validation/perf_focus.py) 核对两个完整版本。每次确认 $previous 是前一版，$pkg 与本批 Scale/Repeat 的构建清单相同。沿用原始地图摘要、命令、1600 × 900 低画质、单人、四批顺序和统计窗口。
+
+~~~powershell
+$focus="$v/perf_focus.py"
+& $py -I -B -X utf8 -u $focus "$out/Focus" --repeat "$s/Repeat" --reference $previous --package $pkg
+$measured=$LASTEXITCODE
+& $py -I -B -X utf8 -u $focus "$out/FocusAudit" --repeat "$s/Repeat" --from-raw "$out/Focus"
+if ($LASTEXITCODE -ne $measured -or $measured) { throw "Check Focus and FocusAudit, measured $measured" }
+~~~
+
+核对 Focus/Report 和 FocusAudit 的 result.json、samples.csv、tails.csv、pairs.json 和存在时的 slow.csv。检查 48 次启动的版本、普通与热轮、CPU、状态、命中和分配。每次取第 121 至 480 步 P95 与 100 μs 比较，普通轮和热轮超限单列。另判同版噪声与相对回退。历史负例用 [CacheG2803 原始目录](../../../Saved/Reports/Tests/Performance/G28/G2803/Focus)和同批 Scale/Repeat 复算，应返回 10 并检出两次超限。第四轮 Focus 首批必须因缺少实测视距字段被拒绝，Focus02 保留独立补批结果。
+
+只在缺测时按原顺序和参数新建空目录整批补跑。原批日志、超限和退出码保留，禁止拼接、择优或用启动配置代替实测字段。线程周期、切换和栈只用于独立诊断，禁止据此扣时间、剔除样本、替代主批或覆盖失败。
+
+#### 线程切换和 DPC 入队诊断
+
+在同一构建及 Scale/Repeat 上使用 [perf_dispatch.py](../../../Scripts/Validation/perf_dispatch.py)。限 Windows 单处理器组、最多 64 个逻辑处理器。运行前逐核核对 PerfOS 原始计数，校准失败停用。沿用本节的全新目录和串行规则。
+
+~~~powershell
+$dispatch="$v/perf_dispatch.py"
+$tmp="$PWD/Saved/Temp/Tests/$id-Dispatch"
+& $py -I -B -X utf8 -u $dispatch build $pkg $tmp
+if ($LASTEXITCODE) { throw 'Dispatch build failed' }
+& $py -I -B -X utf8 -u $dispatch run $pkg $tmp "$s/Repeat" "$out/Dispatch"
+$measured=$LASTEXITCODE
+& $py -I -B -X utf8 -u $dispatch audit "$out/Dispatch" "$s/Repeat" "$out/DispatchAudit"
+if ($LASTEXITCODE -ne $measured -or $measured) { throw "Check Dispatch and DispatchAudit, measured $measured" }
+~~~
+
+原包和临时探针每对反转先后顺序，共 32 对。检查 calibration.json、plan.json、runs.csv、steps.csv 和 result.json。核对每次 480 步及探针 11,520 个热步，按切换或迁移、同核有入队、两者皆无分列。外层采样窗口较宽，DPC 入队不证明执行或耗时。不得替代正式测试、删除离群值或将探针调度归到另一次原包运行。复算[第五轮诊断](../../../Saved/Reports/Tests/Performance/G28/G2805/Dispatch5)需配同轮 Scale/Repeat，原包两次超限，退出 2。
+
+第八轮起，探针在 dispatch-windows.csv 保存 480 步读数及计时全部结束后的 128 对空读。每个视口各检查 32 份，核对计划、采集前后拓扑、时钟、线程及原始计数。用 [perf_dispatch_windows.py](../../../Scripts/Validation/perf_dispatch_windows.py) 复算 windows.csv、empty.csv 和 cohorts.csv。steps.csv 中 probe_bucket 记录原探针分类，bucket 同时核对规模计时的两个端点。切换计数增加或四个端点任一不一致都归 switch_or_move。旧格式按采集时的源码摘要识别，禁止向历史样本补造计数。
+
+对照[第八轮](../../../Saved/Reports/Tests/Performance/G28/G2808/G2808.md)时，用同一 CacheG2807 的 G2807/Scale/Repeat 和 G2808/low1/Dispatch 或 G2808/low2/Dispatch。给 audit 传对应的 --view low1 或 --view low2，输出到新目录，对照 Review。单视口应保留 22-control 超限并退出 2。双视口应退出 0，18-probe 第 399 步由 neither 改为 switch_or_move。用 perf_selftest.py 加新报告目录检查错序、篡改和缺测拒绝。分组内每个慢步与其余 31 次探针同一步的中位数比较，线程周期和耗时分别列比值。空读不作扣时依据，周期不换算成抢占时长。
+
+#### 同次计时与起止核心
+
+从第六轮起，规模测试在原计时区间外记录起止逻辑处理器，保留原有全部文件。Windows 单处理器组用 [perf_placement.py](../../../Scripts/Validation/perf_placement.py) 在五档前保存拓扑，在 Focus 和 Dispatch 后复核。先分别运行各自的审计并保留退出码。此处仅检查记录对齐，不能替代预算判定。
+
+~~~powershell
+$placement="$v/perf_placement.py"
+& $py -I -B -X utf8 $placement capture "$out/MachineBefore.json"
+# 完成五档、Focus 和 Dispatch 后执行余下命令
+& $py -I -B -X utf8 $placement capture "$out/MachineAfter.json"
+& $py -I -B -X utf8 $placement audit "$out/MachineBefore.json" "$out/MachineAfter.json" $s "$out/Focus" "$out/Dispatch" "$out/Placement"
+if ($LASTEXITCODE) { throw 'Check placement evidence' }
+~~~
+
+核对 runs.csv、dense.csv 和原始 Saved/scale-cores.csv 的步号、起止处理器、时钟与耗时。单、双视口各 415 次，其中规模三批 315 次、专项本版 36 次、原包和探针各 32 次。不同端点列为 changed，端点相同不能排除中途切换。不得扣减耗时。若因缺测重跑，按完整复核的 sources.json 取整批，保存原始失败。使用[第六轮数据](../../../Saved/Reports/Tests/Performance/G28/G2806/G2806.md)复算时取 Scale02、Focus 和 Dispatch6。双视口另见同轮 Low2 目录，核对 --quick_start 2、第二席骑手、input-{seat}.csv 命令及两份输入，独立审计见 ReviewedFocus。
+
+第七轮起，Focus 采集与复算、Dispatch 的 run 和 audit、Placement 的 audit 均支持 --view low2，默认 low1。双视口另用全新 Low2 子目录，仍用同一批 Scale/Repeat 和五档前的处理器拓扑。保留独立退出码，双视口仍为单席模拟。按[第七轮命令](../../../Saved/Reports/Tests/Performance/G28/G2807/post.ps1)复算时使用同轮 Scale、Focus、Dispatch7，双视口用 Low2/Focus 和 Low2/Dispatch7。核对单视口待验与双视口首次普通启动 116.7 μs 超限。
+
+dense.csv 以零起始序号记录每步相交的首末 CPU 采样区间。核对 run.json 时钟范围、trace.jsonl 连续性和 cpu.json 复算。按左闭右开区间计算重叠，整段外部进程 CPU 时间除以整段时长及逻辑处理器数。相邻步骤可能共享同一区间，禁止累加为逐步开销或据此归因到具体进程。
+
+五档复算先核对 WorldScaleTests.cpp 完整摘要，再剥离固定位置的四段诊断，核对第五轮源码及 G11 的原计时与输入摘要。任一不符停止签收。复算第五轮必须保持历史失败，复算第六轮需保留双视口 112.5 μs 超限。
+
+### 固定负载和表示
+
+~~~powershell
+$test="$v/perf_bridge.py"
+& $py -I -B -X utf8 -u $test legacy "$out/Compare" --package $pkg --reference $ref --frozen $hist
+& $py -I -B -X utf8 $test audit "$out/CompareAudit" --raw "$out/Compare"
+& $py -I -B -X utf8 "$v/perf_attribution.py" "$out/Attribution" --raw "$out/Compare"
+& $py -I -B -X utf8 -u $test runtime "$out/Runtime" --package $pkg --reference $ref --frozen $hist
+& $py -I -B -X utf8 $test audit "$out/RuntimeAudit" --raw "$out/Runtime"
+& $py -I -B -X utf8 "$v/perf_fixed_history.py" "$out/Transitions" --raw "$out/Compare" "$out/Runtime"
+~~~
+
+[旧格式与新格式](../../../Scripts/Validation/perf_bridge.py)都按 G13 判定和退出位。先用 prepare 替换 legacy 可只核对清单与投影。旧格式由 0027 生成，四批各 300 次，AA 与 AAReview 同版，AB 与 ABReview 对照 0025。正式路径 70、四种表示 280、同版组间 350 项分别查 Report/runtime.csv、matrix.csv、cross.csv。tracked.csv 保留 G11 的 7+27 项、G13 新增和新超限。按 evidence_id 查 Attribution 下逐对原值、配对差、背景负载与原始命令。新格式 runtime 仅抽取原顺序的 R，每批 60 次，共 70 项。保留旧包原格式，候选用当前身份格式。先核对 projection.csv 和每次启动的实际载荷，再逐步检查原生几何、材质、支撑与时钟。两组不能拼接计时。[逐版核对](../../../Scripts/Validation/perf_fixed_history.py)按 G13、G14、G15、G16 与集成版分列，保留时钟首差、块布局和整步计数。缺失与不可比较项单列，不能借历史数值判本次提速。
+
 ## 后台 CPU 记录
 
 PERF-02 随每次启动记录后台 CPU。日常使用的应用可以照常运行。后台负载不决定是否开测，不触发补跑或剔除样本。功能错误、性能预算及同版波动仍按各自标准判定。

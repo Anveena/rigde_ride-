@@ -17,7 +17,7 @@ from perf_judge import POLICY, verdict
 from perf_checks import checks
 
 
-def freeze(out,args):
+def freeze(out,args,*,order=None):
     config=env.freeze(out)
     base.snapshot(out)
     with (out/"power.txt").open("wb") as f:
@@ -33,7 +33,8 @@ def freeze(out,args):
                python=sys.executable,seed=base.SEED,input=base.INPUT,window=[121,480],
                historical=dict(resolution=[1600,900],render="offscreen"),
                present=dict(resolution=[3840,2160],internal=100,render="D3D12 Present"),
-               order={k:list(matrix.sequence(k)) for k in matrix.PHASES})
+               order=order if order is not None else
+                     {k:list(matrix.sequence(k,runtime=args.modules==["runtime"])) for k in matrix.PHASES})
     save(out/"setup.json",setup)
     return config
 

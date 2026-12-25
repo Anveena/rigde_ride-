@@ -5,6 +5,7 @@ import sys
 import subprocess
 from tempfile import TemporaryDirectory
 import shutil
+from zlib import crc32
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import test_world_baseline as base
@@ -63,6 +64,28 @@ def blocks(trial,report):
     require("RidgeReady scene=CollisionLab" in text and "Result={Success} Name={CurrentScene}" in text,str(log))
     print("PASS two blocks 256+1",flush=True)
     manifest = folder/wire.CATALOG
+    # Repair both CRC layers so a case change on a repeated definition
+    # across blocks reaches the actual reference check.
+    directory = folder/entry["objects"]
+    normal = directory.read_bytes()
+    content = path.read_bytes()
+    data = pb.ObjectDirectory.FromString(normal)
+    block = data.blocks[1]
+    first = pb.InstanceChunk.FromString(content[:block.offset])
+    last = pb.InstanceChunk.FromString(content[block.offset:])
+    key = last.items[0].definition_id
+    require(first.items[-1].definition_id == key and key.swapcase() != key, "repeated definition across blocks")
+    last.items[0].definition_id = key.swapcase()
+    changed = serialize(last)
+    require(len(changed) == block.length, "case changed block length")
+    block.crc32 = crc32(changed)
+    path.write_bytes(content[:block.offset]+changed)
+    directory.write_bytes(serialize(data))
+    manifest.write_bytes(wire.catalog_bytes(folder,catalog))
+    launch(trial,report,"cross-block-case","block 1 major/ordinal/items.id/stable_id/definition_id")
+    path.write_bytes(content)
+    directory.write_bytes(normal)
+    manifest.write_bytes(wire.catalog_bytes(folder,catalog))
     index = wire.unpack(manifest.read_bytes())
     next(f for f in index.files if f.name==path.name).crc32 ^= 1
     manifest.write_bytes(wire.wrap(index))
@@ -70,8 +93,6 @@ def blocks(trial,report):
     manifest.write_bytes(wire.catalog_bytes(folder,catalog))
     # Keep a valid external manifest and a matching block count. Neither a forged
     # large total nor a short stream may trigger a full-world allocation.
-    directory = folder/entry["objects"]
-    normal = directory.read_bytes()
     for count,case,marker in ((1000001,"over-million","total"),(10001,"short-large-stream","block 0 file")):
         data = pb.ObjectDirectory.FromString(normal)
         data.total = count
@@ -82,7 +103,6 @@ def blocks(trial,report):
         launch(trial,report,case,marker)
     directory.write_bytes(normal)
     manifest.write_bytes(wire.catalog_bytes(folder,catalog))
-    content = path.read_bytes()
     path.write_bytes(content[:-1])
     launch(trial,report,"raw-cut","block 1")
     path.write_bytes(content[:-1]+bytes([content[-1]^1]))
@@ -171,7 +191,8 @@ def check(package, report):
         require(not (folder/(LAB+".bodies.json")).exists(),"legacy bodies installed")
         original = path.read_bytes()
         for case,marker in (("wrong-scene","scene_id"),("geometry","indices"),("missing-block","block"),
-                            ("crc","crc32"),("overflow","offset"),("duplicate-id","definition_id")):
+                            ("crc","crc32"),("overflow","offset"),("duplicate-id","definition_id"),
+                            ("previous-definition-case","items.id/stable_id/definition_id")):
             data = pb.ObjectDirectory.FromString(original)
             if case=="wrong-scene":
                 data.scene_id = "Other"
@@ -183,10 +204,15 @@ def check(package, report):
                 data.blocks[0].crc32 ^= 1
             if case=="overflow":
                 data.blocks[0].offset = 0xffffffffffffffff
-            if case=="duplicate-id":
-                from zlib import crc32
+            if case in ("duplicate-id","previous-definition-case"):
                 chunk = pb.InstanceChunk.FromString(data.inline_block)
-                chunk.items[1].id = chunk.items[0].id
+                if case=="duplicate-id":
+                    chunk.items[1].id = chunk.items[0].id
+                else:
+                    key = chunk.items[0].definition_id
+                    chunk.items[1].definition_id = next(d.id for d in data.definitions if d.id != key)
+                    require(key.swapcase() != key, "case-sensitive definition fixture")
+                    chunk.items[2].definition_id = key.swapcase()
                 data.inline_block = serialize(chunk)
                 data.blocks[0].crc32 = crc32(data.inline_block)
                 data.blocks[0].length = len(data.inline_block)

@@ -77,6 +77,34 @@ bool FContactIdentity::FTable::Add(FKey Key)
     return true;
 }
 
+bool FContactIdentity::IndexObjects(const FContactScene& Scene)
+{
+    const int64 Count=int64(Scene.Bodies.Num())+Scene.HistoryKeys.Num();
+    if (Count>MAX_int32) return false;
+    Objects.Keys.Reset();
+    Objects.Slots.Reset();
+    Objects.Keys.Reserve(int32(Count));
+    Objects.Slots.Reserve(int32(Count));
+    Resident=Scene.Bodies.Num();
+    for (const auto& B : Scene.Bodies)
+        if (!B.PartId || !Scene.Materials.IsValidIndex(B.Material) || !Objects.Add({B.Id,B.PartId})) return false;
+    for (const auto& Key : Scene.HistoryKeys)
+        if (!Objects.Add(Key)) return false;
+    return true;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+bool FContactIdentity::RefreshWindow(const FRideWorld& W)
+{
+    if (!Generation || !W.Partition || BoundStore.Pin()!=W.Partition) return false;
+    const auto& Scene=W.Contacts.ForQuery();
+    Generation=0;
+    if (!IndexObjects(Scene)) return false;
+    Generation=Scene.Generation();
+    return Generation!=0;
+}
+#endif
+
 bool FContactIdentity::Build(const FRideWorld& W)
 {
     *this=FContactIdentity{};
@@ -122,25 +150,18 @@ bool FContactIdentity::Build(const FRideWorld& W)
     // the complete ordered mesh as the compatibility boundary. No solver stores
     // a triangle slot beyond its query.
     const auto& Bodies=Scene.Bodies;
-    Objects.Keys.Reserve(Bodies.Num());
-    Objects.Slots.Reserve(Bodies.Num());
+    if (!IndexObjects(Scene)) return false;
     Sorted.Reset(Bodies.Num());
-    for (int32 I=0;I<Bodies.Num();++I)
-    {
-        const auto& B=Bodies[I];
-        if (!B.PartId || !Materials.IsValidIndex(B.Material) || !Objects.Add({B.Id,B.PartId})) return false;
-        Sorted.Add(I);
-    }
-    Resident=Bodies.Num();
-    for (const auto& Key : Scene.HistoryKeys)
-        if (!Objects.Add(Key)) return false;
     // A streaming window is transient. Its immutable content boundary is the
     // checked directory, including all dependency and geometry page CRCs.
     if (W.Partition)
     {
         D.Label(W.Partition->Identity());
-        Sorted.Reset();
+#if WITH_DEV_AUTOMATION_TESTS
+        BoundStore=W.Partition;
+#endif
     }
+    else for (int32 I=0;I<Bodies.Num();++I) Sorted.Add(I);
     Sorted.Sort([&](int32 A,int32 B) { return Bodies[A].Before(Bodies[B]); });
     D.Add(Sorted.Num());
     for (int32 I : Sorted)
