@@ -202,31 +202,29 @@ namespace ObjectAssembly
     // never text owned by a chunk, which expires before the next block.
     class FDefinitionCursor
     {
-        struct FEntry
-        {
-            FName Key;
-            const FTemplate* Value=nullptr;
-        };
-        FEntry Recent,Previous;
+        friend struct FAssembly;
+        const TMap<FName,FTemplate>& Source;
+        const FTemplate* Recent=nullptr;
+        const FTemplate* Previous=nullptr;
 
     public:
-        FName KeyFor(const std::string& Text) const
+        explicit FDefinitionCursor(const TMap<FName,FTemplate>& InSource) : Source(InSource) {}
+
+        const FTemplate* Match(const std::string& Text) const
         {
-            if (Recent.Value && Text==Recent.Value->KeyText) return Recent.Key;
-            if (Previous.Value && Text==Previous.Value->KeyText) return Previous.Key;
-            return FName(Text.c_str(),FNAME_Find);
+            if (Recent && Text==Recent->KeyText) return Recent;
+            if (Previous && Text==Previous->KeyText) return Previous;
+            return nullptr;
         }
 
-        const FTemplate* Find(const TMap<FName,FTemplate>& Definitions,FName Key)
+    private:
+        const FTemplate* Resolve(FName Key,const std::string& Text)
         {
-            if (Recent.Value && Key==Recent.Key) return Recent.Value;
-            if (Previous.Value && Key==Previous.Key) return Previous.Value;
-            const FTemplate* Result=Definitions.Find(Key);
-            if (Result)
-            {
-                Previous=Recent;
-                Recent={Key,Result};
-            }
+            const FTemplate* Result=Source.Find(Key);
+            // FName can fold case. Never cache a failed exact match.
+            if (!Result || Text!=Result->KeyText) return nullptr;
+            Previous=Recent;
+            Recent=Result;
             return Result;
         }
     };
@@ -278,9 +276,29 @@ namespace ObjectAssembly
             return true;
         }
 
-        bool Place(const std::string& Label,FName Key,const FVector& Origin,double Yaw,
-                   const std::string* Reference=nullptr,uint64 Expected=0,
-                   FDefinitionCursor* Cursor=nullptr)
+        bool Place(const std::string& Label,FName Key,const FVector& Origin,double Yaw)
+        {
+            return PlaceWith(Label,Origin,Yaw,0,[&]{ return Definitions.Find(Key); });
+        }
+
+        bool PlaceInstance(const std::string& Label,const std::string& Reference,const FVector& Origin,
+                           double Yaw,uint64 Expected,FDefinitionCursor& Cursor)
+        {
+            // Only an exact match to an already validated definition can skip
+            // the identifier scan. Instance labels and stable IDs are never reused.
+            if (&Cursor.Source!=&Definitions) return false;
+            const FTemplate* Cached=Cursor.Match(Reference);
+            if (!Cached && !ObjectId(Reference)) return false;
+            const FName Key=Cached ? FName() : FName(Reference.c_str(),FNAME_Find);
+            return PlaceWith(Label,Origin,Yaw,Expected,[&]
+            {
+                return Cached ? Cached : Cursor.Resolve(Key,Reference);
+            });
+        }
+
+    private:
+        template<class Lookup>
+        bool PlaceWith(const std::string& Label,const FVector& Origin,double Yaw,uint64 Expected,Lookup FindDefinition)
         {
             const FTemplate* Def;
             uint64 Id;
@@ -290,9 +308,8 @@ namespace ObjectAssembly
             Failure=TEXT("");
             {
                 RIDGE_PHASE(Reference);
-                Def=Cursor ? Cursor->Find(Definitions,Key) : Definitions.Find(Key);
-                // FName equality alone is insufficient for a case-sensitive reference.
-                if (!Def || (Reference && *Reference!=Def->KeyText)) return false;
+                Def=FindDefinition();
+                if (!Def) return false;
                 Id=CheckedId(Label,&LastPrefix);
                 if (!Id) return false;
                 // Reserve inside the measured phase. The index uses at most

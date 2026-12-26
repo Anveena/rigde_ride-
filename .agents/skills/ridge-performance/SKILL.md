@@ -248,10 +248,10 @@ if ($LASTEXITCODE) { throw 'Support face controls' }
 - [五档复算](../../../Scripts/Validation/perf_scale_bridge.py)按上文原预算审计每批 105 组和 84 组画面，另保留原严格比较器首差。检查 result.json 的 inputs_ok、verified_prefix、history_reproduced 和缺失项。观察 observations.csv、deltas.csv、differences.csv、pairs.csv 与 archive.csv。实例槽位按单部件夹具和顺序映射，核对覆盖命中的三种布局前缀与稳定键。小规模查原生明文，大规模查原生 CRC 和全量身份字段投影。旧文件没有直接导出稳定键。复算用新目录，同版成功不能抵消跨版失败。
 - 若自动化日志截断导致整批不足 105 组，先保存原始失败和整套复算。原命令换全新输出目录重跑该批全部 105 组并运行原严格比较器。独立复算可在上面的五档复算命令换新输出目录并追加 `--repeat Legacy "$s/Legacy02"`，按实际批名和路径填写，核对 sources.json。只允许整批复核缺测，不得替换完整批次、拼接样本或据耗时挑选轮次。
 
-当集成版的正式万件密集负载在引用阶段稳定回退，用[相邻版本专项](../../../Scripts/Validation/perf_reference.py)独立核对改动。两包都须能读取当前身份格式，保留 0025 的原始对照和失败，勿用本组替换。原始定位见 [G28 报告](../../../Saved/Reports/Tests/Performance/G28/G28.md)。装配变动加跑 [DATA-03](../ridge-world-data/SKILL.md#身份名称池与容量)，无完整 AllocG1406 时用 G15/Old02 原始数据复算历史项，另存相邻两版完整现格式容量结果。
+正式万件密集负载出现引用阶段稳定回退或需要核对显示创建改动时，用[相邻版本专项](../../../Scripts/Validation/perf_reference.py)独立核对改动。两包都须能读取当前身份格式，保留 0025 的原始对照和失败，勿用本组替换。原始定位见 [G28 报告](../../../Saved/Reports/Tests/Performance/G28/G28.md)。装配变动加跑 [DATA-03](../ridge-world-data/SKILL.md#身份名称池与容量)，无完整 AllocG1406 时用 G15/Old02 原始数据复算历史项，另存相邻两版完整现格式容量结果。
 
 ```powershell
-$previous=(Resolve-Path 'Saved/Packages/Win64/Unified/CacheG2806').Path
+$previous=(Resolve-Path 'Saved/Packages/Win64/Unified/DisplayG2816').Path
 & $py -I -B -X utf8 -u "$v/perf_reference.py" "$out/Ref" --package $pkg --reference $previous
 $measured=$LASTEXITCODE
 & $py -I -B -X utf8 -u "$v/perf_reference.py" "$out/RefAudit" --from-raw "$out/Ref"
@@ -259,6 +259,49 @@ if ($LASTEXITCODE -ne $measured -or $measured) { throw "Check Ref and RefAudit, 
 ```
 
 四批 AA、AAReview、AB、ABReview 各 12 次，顺序取 G13 正式 R 的 dense-1。每侧一次普通启动、五次热启动，按原 14 项门限判断。检查 plan.json、原始载荷与命令、版本、计数差、活动 CPU、各批 runs.csv 和 tails.csv。result.json 的 reference 仅表示引用阶段，其他项见 comparisons.json。查看同版波动、两个差值与超限位。装配测试同时校验全部单字节、非法名称、大小写、保留词、碰撞链、扩容和重置，任一失配均为功能失败。
+
+改动显示创建时，运行 [OBJ-01](../ridge-contact-qa/SKILL.md#按问题选测试)，核对重复尺寸和朝向、近似值及缓存替换后的变换矩阵，以及每个实际实例的 ID、支点与朝向。从 comparisons.json 查 create_ms 和 mesh_ms，另按同次启动将二者相加观察总开销。两项仍独立按原门限判定。用五档原始数据核对模型数量、裁剪距离、逐步状态与分配，保留各档全部样本。
+
+改动模板引用时，用[身份回归](../../../Scripts/Validation/test_world_identity.py)核对两种模板交替命中、第三种淘汰、跨表拒绝、命中时的实例唯一性与稳定 ID。用[消息读入](../../../Scripts/Validation/test_runtime_messages.py)核对第 257 项跨块引用，重算 CRC 后只改名称大小写仍须拒绝。相邻版两种格式各自核对压力轨迹和本地回放，单列耗时。
+
+#### 分离加载和运行中的显示帧
+
+万件负载的显示帧 P95 超限时，用[显示诊断](../../../Scripts/Validation/perf_display.py)检查同一路径下完整显示、仅物理和两种独立网格。仅在临时副本调整绑定，保持输入和物理流相同。脚本调用 [DisplayUnits](../../../Source/RidgeRide/Tests/World/DisplayFrameTests.cpp)，用原生限时退出以保存逐步记录。自动化强制退出可能跳过 EndPlay。诊断与正式计时串行且分列。
+
+~~~powershell
+& $py -I -B -X utf8 -u "$v/perf_display.py" $pkg "$out/DisplayUnits"
+if ($LASTEXITCODE) { throw 'Check display captures' }
+& $py -I -B -X utf8 -u "$v/perf_display.py" $pkg "$out/DisplayReplay" --controls "$out/DisplayUnits/Controls" --singles "$out/DisplayUnits/Singles"
+if ($LASTEXITCODE) { throw 'Check display replay' }
+~~~
+
+比较两份 Audit 下的 units.csv 和 intervals.csv。先检查 480 步状态、事件、计数和热步零分配，再核对每个绘制间隔、引擎采样、同步加载和在途包。GPU 非零样本数须与窗口长度一致才引用 GPU 分位数。线程与 GPU 读数可能滞后，不能相加或据此认定单帧阻塞原因。四种显示条件只用于定位，不能替代原始交替组或原生 4K 验收。
+
+#### 定位图形队列开销
+
+需要拆分 GPU 阶段时用[图形队列诊断](../../../Scripts/Validation/perf_display_passes.py)。已有原始 CSV 时只执行离线复核。新采集使用 UE 5.9 自带 CSV 统计，关闭独立采集线程，串行执行四种条件，每种一次。原始记录保留在原位置。退出码异常、数据截断或 CPU 对齐失败均应先查原因。
+
+~~~powershell
+& $py -I -B -X utf8 -u "$v/perf_display_passes.py" $pkg "$out/DisplayPasses"
+if ($LASTEXITCODE) { throw 'Check GPU capture and game exit' }
+& $py -I -B -X utf8 -u "$v/perf_display_passes.py" $pkg "$out/PassReplay" --from-raw "$out/DisplayPasses/Controls" "$out/DisplayPasses/Singles"
+if ($LASTEXITCODE) { throw 'Check GPU replay' }
+~~~
+
+对比两份 Audit 的六张表。passes.csv 按原绘制序号核对游戏与渲染线程时间，totals.csv 分列原始统计项，regions.csv 保留各 60 步段，shifts.csv 单列前后四行的敏感性。GPU 分项是图形队列独占忙碌和等待时间。不同管线读数可有延迟，不按最优偏移重排，不能相加分位数。空列表示没有该统计项。采集开销影响帧时间，只比较同一诊断条件，保留正式判定。
+
+#### 核对阴影级联与静态缓存
+
+[阴影诊断](../../../Scripts/Validation/perf_shadow.py)只在独立副本比较 UE 滚动缓存。保持原包、输入、质量和实例数。单视口依次采集两份独立命令构建的结构快照、两份正常批处理计时。结构采集只读 GPU 间接参数和实例索引，DumpGPU 会阻塞渲染，不引用这两份的时间。分屏只采集正常批处理。原始目录中不能有空格或逗号。
+
+~~~powershell
+& $py -I -B -X utf8 -u "$v/perf_shadow.py" $pkg "$out/Shadow"
+if ($LASTEXITCODE) { throw 'Check shadow captures' }
+& $py -I -B -X utf8 -u "$v/perf_shadow.py" $pkg "$out/ShadowSplit" --split
+if ($LASTEXITCODE) { throw 'Check split shadow captures' }
+~~~
+
+已有记录只按 --from-raw 后的目录顺序离线复核。单视口为 ShadowLive、ShadowCache、BatchedLive、BatchedCache，分屏为后两者并加 --split。draws.csv 保留四级实际提交、主视口外投影和缓存复制。lod_changes.csv 只追踪同次进程中两个快照均提交的 GPU 实例号。跨级重合不能直接删除。dump_skew.csv 记录抓帧造成的线程差异。totals.csv 只使用无抓帧且逐条对齐的批处理记录。正式画质、左右分屏影像一致性与跨版判定仍须独立验收。
 
 ### L1 密集单人独立复核
 
@@ -296,6 +339,46 @@ if ($LASTEXITCODE -ne $measured -or $measured) { throw "Check Dispatch and Dispa
 第八轮起，探针在 dispatch-windows.csv 保存 480 步读数及计时全部结束后的 128 对空读。每个视口各检查 32 份，核对计划、采集前后拓扑、时钟、线程及原始计数。用 [perf_dispatch_windows.py](../../../Scripts/Validation/perf_dispatch_windows.py) 复算 windows.csv、empty.csv 和 cohorts.csv。steps.csv 中 probe_bucket 记录原探针分类，bucket 同时核对规模计时的两个端点。切换计数增加或四个端点任一不一致都归 switch_or_move。旧格式按采集时的源码摘要识别，禁止向历史样本补造计数。
 
 对照[第八轮](../../../Saved/Reports/Tests/Performance/G28/G2808/G2808.md)时，用同一 CacheG2807 的 G2807/Scale/Repeat 和 G2808/low1/Dispatch 或 G2808/low2/Dispatch。给 audit 传对应的 --view low1 或 --view low2，输出到新目录，对照 Review。单视口应保留 22-control 超限并退出 2。双视口应退出 0，18-probe 第 399 步由 neither 改为 switch_or_move。用 perf_selftest.py 加新报告目录检查错序、篡改和缺测拒绝。分组内每个慢步与其余 31 次探针同一步的中位数比较，线程周期和耗时分别列比值。空读不作扣时依据，周期不换算成抢占时长。
+
+#### 核对采样干扰
+
+在有 dispatch-windows.csv 的批次上运行 [impact](../../../Scripts/Validation/perf_dispatch_impact.py)。沿用采集时的 Scale/Repeat、视口和全新输出目录。先执行完整 audit 并保留其退出码，原始超限仍要报告。上节的第五轮旧记录只能用 audit。单视口示例如下，双视口使用对应目录和 --view low2。
+
+~~~powershell
+& $py -I -B -X utf8 "$v/perf_dispatch.py" impact "$out/Dispatch" "$s/Repeat" "$out/Impact" --view low1
+$impactCode=$LASTEXITCODE
+if ($impactCode -ne $measured -or !(Test-Path "$out/Impact/exposure.csv")) { throw 'Verify Impact' }
+~~~
+
+核对 Audit 与同批审计输出一致，paired.csv 应有 32 对共 11,520 个热步，exposure.csv 保留先后次序、原包和探针各自的整步 P95、慢步数、起止处理器变化及 128 对空读的耗时分布。每次显示更新记录四步，slot 是步在这四步中的位置。规模计时器的两次读数位于计数器采样内，规模记录的起止核心在采样外。四个核心端点不同只能表明整个窗口内发生过变化。禁止扣减空读、套用另一进程的线程数据或以探针通过冲销原包失败。
+
+[第十二轮](../../../Saved/Reports/Tests/Performance/G28/G2812/G2812.md)的逐核中断实验显著干扰采样，已淘汰。仅用 impact 离线复核 G2812/low1/Dispatch 和 G2812/low2/Dispatch，配 G2811/Scale/Repeat。核对采集源码摘要、逐核校准、原始计数及 interrupts.csv。现行采集保持原轻量探针，不向历史记录补造中断数据。
+
+#### 复核显示更新内的步序
+
+用 [perf_phase.py](../../../Scripts/Validation/perf_phase.py) 离线核验[第十三轮](../../../Saved/Reports/Tests/Performance/G28/G2813/G2813.md)的固定版本和夹具。每个视口使用独立新目录。该诊断对照保留原 480 步、起止计时与输入。原包 C 和探针 0 使用标准四步显示，探针 1、2、3 只在完成 120 步后第一次更新少执行对应步数，后续仍每次四步，最后一次补齐。正式五档及 Focus 的显示检查不接受错位序列。
+
+~~~powershell
+$base="$PWD/Saved/Reports/Tests/Performance/G28"
+foreach ($view in 'low1','low2') {
+    & $py -I -B -X utf8 "$v/perf_phase.py" "$base/G2813/$view" "$base/G2811/Scale/Repeat" "$out/Phase-$view" --view $view
+    if ($LASTEXITCODE) { throw "Check phase $view" }
+}
+~~~
+
+每个视口核对 50 次启动、24,000 步、5,120 对空读以及全部状态、命中、查询和显示记录。runs.csv 保留每次第 121 至 480 步的整步 P95 和原判定。steps.csv 保留所有步，原包没有线程周期。matched.csv 按相同轮次、相同步号对齐四个探针，比较首位与后三位中位数。第 124 至 480 步有完整的四个位置，共 3,570 组。第 121 至 123 步仍计入预算。summary.csv 同时保留完整分组及无切换、无入队、四端点一致且四次同效率等级的子集。不得用子集替换全量结果或借移位、预热改变验收。
+
+#### 复核跨更新的支撑查询
+
+用 [perf_boundary.py](../../../Scripts/Validation/perf_boundary.py) 只读核验[第十四轮](../../../Saved/Reports/Tests/Performance/G28/G2814/G2814.md)正反序记录。指定新的输出目录。依赖本机原始采集路径、[原始清单](../../../Saved/Reports/Tests/Performance/G28/G2814/boundary.json)和同版五档重复批，移走原始输入会导致命令比对失败。先检查 16 次真实启动，再核对每次结束后 840 次 UE 更新的逐次回放。
+
+~~~powershell
+$base = "$PWD/Saved/Reports/Tests/Performance/G28"
+& $py -I -B -X utf8 "$v/perf_boundary.py" "$base/G2814" "$base/G2811/Scale/Repeat" "$out/Boundary"
+if ($LASTEXITCODE) { throw 'Boundary audit failed' }
+~~~
+
+runs.csv 保留实际轨迹预算。trials.csv 按帧号验证 8 个位置、轮换方案、计时连续性和支撑查询量。pairs.csv 将每个步号在前四位与后四位的两次出现配对，prior_us 表示前面额外执行四步时的查询时间，两次出现的先后取决于遍历方向。summary.csv 分视口和顺序比较第 121 至 480 步。仅第 1 对第 5 位横跨更新间隔，其余位置作对照。线程周期按同工作量相对 Base 比较，Duplicate 使用相同函数指针。另见[缓冲区复核](../../../Saved/Reports/Tests/Performance/G28/G2814/buffers.py)，从仓库根传入全新目录名，依赖原批 AuditA。核对 total_delta_us 时计入前置工作。全部回放只供归因，禁止借预处理改变正式计时或覆盖旧失败。
 
 #### 同次计时与起止核心
 

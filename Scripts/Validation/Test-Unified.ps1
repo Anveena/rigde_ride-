@@ -5,14 +5,23 @@ param([Parameter(Mandatory)][string]$Package,
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $install=(Resolve-Path -LiteralPath $Package).Path
-$info=Get-Content -Raw -LiteralPath "$install/BuildInfo.json" | ConvertFrom-Json
+$content=$install
 $exe="$install/RidgeRide.exe"
-$binary='RidgeRide/Binaries/Win64/RidgeRide.exe'
+$processOptions=@{WindowStyle='Hidden'}
+if ($IsMacOS) {
+    $content="$install/RidgeRide.app/Contents/UE"
+    $exe="$install/RidgeRide.app/Contents/MacOS/RidgeRide"
+    $processOptions=@{}
+    & /usr/bin/codesign --verify --deep --strict "$install/RidgeRide.app"
+    if ($LASTEXITCODE) { throw 'Invalid Mac app signature' }
+}
+$info=Get-Content -Raw -LiteralPath "$content/BuildInfo.json" | ConvertFrom-Json
+$binaryHash=if ($IsMacOS) { (Get-FileHash -LiteralPath $exe).Hash } else { $info.Files.'RidgeRide/Binaries/Win64/RidgeRide.exe' }
 if ($Batch -notmatch '^[a-zA-Z0-9_-]+$') { throw 'Invalid batch' }
 $report="$root/Saved/Reports/Tests/Unified/$Batch"
 New-Item -ItemType Directory -Path $report -ErrorAction Stop | Out-Null
 foreach ($pair in $info.Files.psobject.Properties) {
-    if ((Get-FileHash -LiteralPath "$install/$($pair.Name)").Hash -ne $pair.Value) { throw "Hash mismatch: $($pair.Name)" }
+    if ((Get-FileHash -LiteralPath "$content/$($pair.Name)").Hash -ne $pair.Value) { throw "Hash mismatch: $($pair.Name)" }
 }
 $results=[Collections.Generic.List[object]]::new()
 function Invoke-RideTest([string]$Id,[string]$Options,[string]$Tests='RidgeRide.Launch.CurrentScene') {
@@ -20,10 +29,11 @@ function Invoke-RideTest([string]$Id,[string]$Options,[string]$Tests='RidgeRide.
     if ($Id -eq 'Alpes') { $Tests+='+RidgeRide.Shared.VisibleShoulders' }
     $log="$report/$Id.log"
     $profile=if ($Suite -eq 'Delivery') { "$install/Profile/Verification" } else { "$install/Profile" }
+    if ($IsMacOS) { $profile="$report/Profile" }
     $launch=@($Options,'-RenderOffscreen','-forcelogflush','-unattended','-nosound','-NoSplash','-NoP4','-NoLiveCoding',
         '-windowed','-ResX=1280','-ResY=720',"-UserDir=`"$profile`"","-abslog=`"$log`"",
         "-ExecCmds=`"Automation RunTests $Tests;Quit`"","-TestExit=`"Automation Test Queue Empty`"")
-    $process=Start-Process -FilePath $exe -WorkingDirectory $install -ArgumentList $launch -WindowStyle Hidden -PassThru
+    $process=Start-Process -FilePath $exe -WorkingDirectory $install -ArgumentList $launch @processOptions -PassThru
     if (!$process.WaitForExit(180000)) { throw "Timed out $Id ($($process.Id))" }
     $raw=[IO.File]::ReadAllText($log)
     $run = & "$PSScriptRoot/Read-AutomationResult.ps1" -LogText $raw -Tests $Tests
@@ -32,14 +42,18 @@ function Invoke-RideTest([string]$Id,[string]$Options,[string]$Tests='RidgeRide.
         Write-Warning "$Id completed $passed of $($run.Expected) discovered tests. Missing $($run.Missing). See $log"
     }
     $sm6=$raw.Contains('Creating D3D12 RHI with Max Feature Level SM6') -and $raw.Contains('PCD3D_SM6')
-    $ok=$process.ExitCode -eq 0 -and $run.Complete -and $sm6 -and
+    $rendererOk=if ($IsMacOS) {
+        $raw -match 'LogMetal: (Display: +Device ID:|Warning: GPU descriptor .*IORegistry failed to match Metal)'
+    } else { $sm6 }
+    $ok=$process.ExitCode -eq 0 -and $run.Complete -and $rendererOk -and
         $raw -notmatch 'Result=\{Fail|Fatal error:|LogTemp: Error:|Failed to compile Material|missing usage flag Nanite|Failed to find package'
     if ($Options -match '--quick_start [12]') { $ok=$ok -and $raw.Contains('RidgeReady scene=') -and $raw.Contains('RidgeTrace ') }
     $row=[ordered]@{Id=$Id;Pass=$ok;Successes=$passed;Expected=$run.Expected;Missing=$run.Missing;Exit=$process.ExitCode;DX12_SM6=$sm6;Options=$Options;Tests=$Tests;
-        Version=$info.Version;SHA256=$info.Files.$binary}
+        Version=$info.Version;SHA256=$binaryHash}
+    if ($IsMacOS) { $row.Metal=$rendererOk }
     $results.Add([pscustomobject]$row)
     $results | Export-Csv "$report/results.csv" -NoTypeInformation
-    Write-Host "$Id pass=$ok tests=$passed SM6=$sm6"
+    Write-Host "$Id pass=$ok tests=$passed rendererOK=$rendererOk"
 }
 Invoke-RideTest 'Menu' '' 'RidgeRide.Launch.Options+RidgeRide.Launch.CurrentScene'
 Invoke-RideTest 'FreeLab' '--scene RideLab --mode free --quick_start 1 --enable_debug_hud 1 --record 1 --initial_speed 35'

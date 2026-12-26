@@ -32,7 +32,12 @@ namespace
             if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Info) || !Info ||
                 !Info->TryGetStringField(TEXT("Version"),Version) || Version.IsEmpty() ||
                 !Info->TryGetObjectField(TEXT("Files"),Files) || !Files || !*Files ||
+#if PLATFORM_MAC
+                // Signing the bundle changes its executable after BuildInfo is sealed.
+                !Info->TryGetStringField(TEXT("PreSignExecutableSHA256"),Executable) ||
+#else
                 !(*Files)->TryGetStringField(TEXT("RidgeRide/Binaries/Win64/RidgeRide.exe"),Executable) ||
+#endif
                 Executable.Len()!=64) return {};
         }
         return LexToString(FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num()));

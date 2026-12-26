@@ -48,16 +48,8 @@ if (!$Package) { return }
 & "$root/Scripts/Coordination/Get-CodeLock.ps1" -Heartbeat | Out-Null
 $stage="$root/Saved/Temp/Build/$Version"
 if (Test-Path -LiteralPath $stage) { throw "Staging directory already exists: $stage" }
-$vehicles="$root/Content/RidgeRide/Vehicles"
 $source=Get-Content -Raw -LiteralPath "$root/Config/RidgeScenes.json" | ConvertFrom-Json
-$libraries=@("$root/Content/RidgeRide/Environment") + @($source.scenes | Where-Object library | ForEach-Object { "$root/Content/"+$_.library.Substring(6) })
-$terrainFolders=foreach ($entry in $source.scenes | Where-Object environment) {
-    $plan=Get-Content -Raw -LiteralPath "$root/$($entry.environment)" | ConvertFrom-Json
-    foreach ($asset in @($plan.terrainMaterial)+@($plan.materialOverrides.psobject.Properties.Value)) {
-        if ($asset) { Split-Path -Parent ("$root/Content/"+$asset.Substring(6)) }
-    }
-}
-$cookDirs=(@("$vehicles/Bikes","$vehicles/Snowboards","$vehicles/Skis") + @(@($libraries)+@($terrainFolders) | Sort-Object -Unique)) -join '+'
+$cookDirs=& "$PSScriptRoot/Get-CookDirectories.ps1" -Source $source
 $debugSpawn=if ($source.debugSpawn) { $source.debugSpawn } else { 'Start' }
 $flags=@('-platform=Win64','-clientconfig=Development','-nop4','-utf8output','-unattended',
     '-build','-ubtargs=-WaitMutex','-cook','-AdditionalCookerOptions=-SkipZenStore',

@@ -3,6 +3,14 @@ param([Parameter(Mandatory)][string]$Package,[string]$Batch=(Get-Date -Format 'y
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $install=(Resolve-Path -LiteralPath $Package).Path
+$content=$install
+$exe="$install/RidgeRide.exe"
+$processOptions=@{WindowStyle='Hidden'}
+if ($IsMacOS) {
+    $content="$install/RidgeRide.app/Contents/UE"
+    $exe="$install/RidgeRide.app/Contents/MacOS/RidgeRide"
+    $processOptions=@{}
+}
 if ($Batch -notmatch '^[a-zA-Z0-9_-]+$') {throw 'Invalid batch'}
 $report="$root/Saved/Reports/Tests/Unified/$Batch"
 New-Item -ItemType Directory -Path $report -ErrorAction Stop | Out-Null
@@ -19,20 +27,21 @@ foreach ($case in $cases) {
     $name,$argsText,$code,$marker=$case
     $log="$report/$name.log"
     $options=@($argsText,'-nullrhi','-forcelogflush','-unattended','-nosound',"-UserDir=`"$report/User`"","-abslog=`"$log`"")
-    $p=Start-Process -FilePath "$install/RidgeRide.exe" -ArgumentList $options -WorkingDirectory $install -WindowStyle Hidden -PassThru
+    $p=Start-Process -FilePath $exe -ArgumentList $options -WorkingDirectory $install @processOptions -PassThru
     if (!$p.WaitForExit(60000)) {throw "Timeout $log"}
     $raw=[IO.File]::ReadAllText($log)
     # UE Windows GuardedMain returns the init result after an orderly shutdown.
     # Check the requested status AND explicit rejection before the first rider is created.
     $statusOk=if ($code) {
-        $p.ExitCode -in @(0,$code) -and $raw.Contains("RequestExitWithStatus(0, $code,") -and $raw.Contains('LogTemp: Error: RidgeLaunch:')
+        $status=if ($IsMacOS) { "RequestExitWithStatus(0, $code)" } else { "RequestExitWithStatus(0, $code," }
+        $p.ExitCode -in @(0,$code) -and $raw.Contains($status) -and $raw.Contains('LogTemp: Error: RidgeLaunch:')
     } else { $p.ExitCode -eq 0 -and !$raw.Contains('LogTemp: Error:') }
     if (!$statusOk -or !$raw.Contains($marker) -or $raw -match 'Ensure condition failed|Fatal error:' -or
         ($code -and $raw.Contains('RidgeReady scene='))) {
         throw "Unexpected $name result, exit $($p.ExitCode). See $log"
     }
     if ($name -eq 'Help') {
-        $catalog=& "$root/Scripts/Build/Read-WorldCatalog.ps1" -Directory "$install/RidgeRide/Maps"
+        $catalog=& "$root/Scripts/Build/Read-WorldCatalog.ps1" -Directory "$content/RidgeRide/Maps"
         if (!$raw.Contains("Maps/Scenes.pb default=$($catalog.default)")) { throw "Missing default $log" }
         foreach ($entry in $catalog.scenes) {
             $points=@('Start')

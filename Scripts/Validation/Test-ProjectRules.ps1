@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $python = $env:PYTHON_EXE
 if (!$python -and $env:UE_59_ROOT) {
-    $python = Join-Path $env:UE_59_ROOT 'Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe'
+    $python = & "$PSScriptRoot/../Build/Get-EnginePython.ps1"
 }
 if (!$python) {
     $python = (Get-Command python3.15.exe, python3.13.exe, python.exe -ErrorAction SilentlyContinue |

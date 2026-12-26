@@ -1,10 +1,13 @@
 # PowerShell 7. Supply game options verbatim, e.g. --scene Alpes --quick_start 2.
 $ErrorActionPreference='Stop'
 $install=$PSScriptRoot
-if (!(Test-Path "$install/RidgeRide.exe")) {
-    $install=Get-Content "$PSScriptRoot/../../Saved/Packages/Win64/Unified/current.txt" -First 1
+$platform=if ($IsMacOS) { 'Mac' } else { 'Win64' }
+$exe=if ($IsMacOS) { 'RidgeRide.app/Contents/MacOS/RidgeRide' } else { 'RidgeRide.exe' }
+if (!(Test-Path -LiteralPath "$install/$exe" -PathType Leaf)) {
+    $install=Get-Content -LiteralPath "$PSScriptRoot/../../Saved/Packages/$platform/Unified/current.txt" -First 1
 }
-if (!(Test-Path -LiteralPath "$install/BuildInfo.json")) { throw 'No complete unified package.' }
+$content=if ($IsMacOS) { "$install/RidgeRide.app/Contents/UE" } else { $install }
+if (!(Test-Path -LiteralPath "$content/BuildInfo.json" -PathType Leaf)) { throw 'No complete unified package.' }
 $launch=[Collections.Generic.List[string]]::new()
 $save=$null
 for ($i=0;$i -lt $args.Count;$i++) {
@@ -24,7 +27,7 @@ if ($save) {
     $null=[IO.Directory]::CreateDirectory("$install/Profile/Presets")
     ConvertTo-Json -InputObject $launch | Set-Content -LiteralPath $save -Encoding utf8
 }
-$start=[Diagnostics.ProcessStartInfo]::new("$install/RidgeRide.exe")
+$start=[Diagnostics.ProcessStartInfo]::new("$install/$exe")
 $start.WorkingDirectory=$install
 $start.ArgumentList.Add("-UserDir=$install/Profile")
 foreach ($arg in $launch) { $start.ArgumentList.Add($arg) }
@@ -38,6 +41,7 @@ $process=[Diagnostics.Process]::Start($start)
 if ($launch.Contains('--help')) {
     $stdout=$process.StandardOutput.ReadToEnd()
     $process.WaitForExit()
+    if ($IsMacOS -and $process.ExitCode) { throw "RidgeRide exited with $($process.ExitCode)" }
     $helpLine=($stdout -split "\r?\n" | Select-String 'RidgeRide --scene' | Select-Object -First 1)
     if (!$helpLine) { $helpLine=Get-ChildItem "$install/Profile" -Recurse -Filter RidgeRide.log | Select-String 'RidgeRide --scene' | Select-Object -First 1 }
     if (!$helpLine) { throw 'No help text was emitted.' }
@@ -47,7 +51,7 @@ if ($launch.Contains('--help')) {
     $log=Join-Path $install 'Profile/Saved/Logs/RidgeRide.log'
     if ($process.WaitForExit(4500)) {
         if (Test-Path -LiteralPath $log) {
-            $problem=Select-String -LiteralPath $log -Pattern 'LogTemp: Error:|Fatal error:|RequestExitWithStatus\(0, [2-5],' | Select-Object -First 1
+            $problem=Select-String -LiteralPath $log -Pattern 'LogTemp: Error:|Fatal error:|RequestExitWithStatus\(0, [2-5][,)]' | Select-Object -First 1
             if ($problem) { throw $problem.Line }
         }
         if ($process.ExitCode) { throw "RidgeRide exited with $($process.ExitCode)" }

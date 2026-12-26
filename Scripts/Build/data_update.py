@@ -51,7 +51,8 @@ def dependencies(engine):
                         schema_sha256=fingerprint((ROOT/"Protocol").rglob("*.proto")),
                         source_sha256=fingerprint([ROOT/"RidgeRide.uproject", *(ROOT/"Source").rglob("*"),
                                                    *(ROOT/"Scripts/Build").glob("*.py"),
-                                                   ROOT/"Scripts/Build/Build-Win64.ps1",
+                                                   ROOT/"Scripts/Build/Get-CookDirectories.ps1",
+                                                   ROOT/"Scripts/Build"/("Build-Mac.ps1" if generate.MAC else "Build-Win64.ps1"),
                                                    *(ROOT/"Scripts/Protocol").glob("*.py")]),
                         cook_settings_sha256=sha256(digest(engine/"Build/Build.version") +
                                                      fingerprint((ROOT/"Config").rglob("*.ini"))).digest(),
@@ -103,7 +104,7 @@ def record(engine, package):
     require(contract.engine == info["Engine"], "engine mismatch")
     for name, value in info["Files"].items():
         contract.runtime_files[name] = bytes.fromhex(value)
-    cooked = ROOT/"Saved/Cooked/Windows/RidgeRide/Content"
+    cooked = ROOT/"Saved/Cooked"/("Mac" if generate.MAC else "Windows")/"RidgeRide/Content"
     # Include materials and textures as well as the meshes and atlases named by the catalog.
     for folder in ("Environment", "Characters", "Vehicles", "UI"):
         before = len(contract.cooked_packages)

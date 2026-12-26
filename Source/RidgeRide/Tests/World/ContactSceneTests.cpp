@@ -7,6 +7,7 @@
 #include "Engine/Engine.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "World/Environment/ObjectDisplay.h"
+#include "World/Environment/ModelPlacement.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/StaticMesh.h"
 #include "PrimitiveSceneProxy.h"
@@ -90,6 +91,24 @@ bool FObjectDisplayTest::RunTest(const FString&)
 {
     auto* Mode=GEngine->GameViewport->GetWorld()->GetAuthGameMode<ARidgeGameMode>();
     if (!TestNotNull(TEXT("Active session"),Mode)) return false;
+    // Compare reused poses and eviction against the original per-instance
+    // expression, including non-centred meshes and nearly equal keys.
+    const FBoxSphereBounds TestBounds(FVector(3.5,-21.,17.),FVector(20.,15.,8.),30.);
+    ObjectDisplay::FModelPlacement Placement(TestBounds);
+    const double Angles[]={0.,90.,-32.125,180.,90.,-32.125,90.,90.,-0.,360.,0.,-32.125};
+    for (int32 I=0;I<UE_ARRAY_COUNT(Angles);++I)
+    {
+        const FVector Origin(41.*I,-33.*I,7.-I);
+        const FVector Size(I==6 ? 50.00000001 : 50.,36.,9.);
+        const double Yaw=I==7 ? Angles[I]+1.e-9 : Angles[I];
+        const FVector Pivot=TestBounds.Origin-FVector(0.,0.,TestBounds.BoxExtent.Z);
+        const FVector Scale=Size/(TestBounds.BoxExtent*2.);
+        const FRotator Rotation(0.,Yaw,0.);
+        const FTransform Direct(Rotation,Origin-Rotation.RotateVector(Pivot*Scale),Scale);
+        const FTransform Placed=Placement.At(Origin,Size,Yaw);
+        const FMatrix A=Direct.ToMatrixWithScale(),B=Placed.ToMatrixWithScale();
+        if (!TestTrue(TEXT("Exact model placement"),FMemory::Memcmp(&A,&B,sizeof(A))==0)) return false;
+    }
     TestEqual(TEXT("Every visual loaded"),ObjectDisplay::Count(Mode->ObjectActors),FRideWorld::Get().Visuals.Num());
     TMap<FString,TArray<const FWorldVisual*>> Expected;
     int32 Panels=0;

@@ -53,11 +53,17 @@ def calibration():
     return dict(before=before, perfos=list(map(int, data.splitlines())), after=queued())
 
 
-def check_counters(c):
+def check_counters(c, interrupts=False):
     n = len(c["before"])
     require(0 < n <= 64 and len(c["perfos"]) == len(c["after"]) == n, "cpu count")
     require(all(lo <= val <= hi for lo,val,hi in zip(c["before"], c["perfos"], c["after"]))
             and sum(c["after"]) > sum(c["before"]), "DPC calibration")
+    require(("interrupts" in c) == interrupts, "counter version")
+    if interrupts:
+        irq = c["interrupts"]
+        require(all(len(irq[k]) == n for k in ("before","perfos","after")) and
+                all(0 <= lo <= val <= hi < 2**32 for lo,val,hi in zip(irq["before"],irq["perfos"],irq["after"]))
+                and sum(irq["after"]) > sum(irq["before"]), "interrupt calibration")
     return n
 
 
@@ -152,8 +158,9 @@ def summarize(rows):
 def audit(raw, repeat, out, view="low1"):
     name, spec = dense_case(view)
     out.mkdir(parents=True)
-    n = check_counters(read(raw/"calibration.json"))
     plan = read(raw/"plan.json")
+    interrupts = plan["probe"]["instrumentation"][HEADER.name] == windows.INTERRUPT_HEADER
+    n = check_counters(read(raw/"calibration.json"), interrupts)
     require(plan.get("view", view) == view and plan["order"] == ORDER and plan["hashes"] == fixtures(repeat), "plan")
     info = read(raw/"source-BuildInfo.json")
     require(info == read(raw/"after-BuildInfo.json") == read(repeat/"before-BuildInfo.json")
@@ -203,7 +210,7 @@ def audit(raw, repeat, out, view="low1"):
         require(len(dispatch) == 480 and len({r["thread"] for r in dispatch}) == 1, f"thread {key}")
         if machine:
             placement = list(perf_placement.join(data, read_table(dest/"Saved/scale-cores.csv"), machine))
-            measured, blanks = windows.verify(key, run, machine, placement, dispatch, read_table(detail))
+            measured, blanks = windows.verify(key, run, machine, placement, dispatch, read_table(detail), interrupts)
             intervals.extend(measured)
             empty.extend(blanks)
         for index, (a,b) in enumerate(zip(data,dispatch)):
@@ -211,8 +218,7 @@ def audit(raw, repeat, out, view="low1"):
             s = a | b
             group = bucket(s,n)
             if machine:
-                # The original scale endpoints enclose the probe. A move between
-                # either pair must remain visible even when the probe CPUs agree.
+                # A CPU change at either pair of endpoints must remain visible.
                 s["probe_bucket"] = group
                 group = measured[index]["group"]
             if int(s["step"]) > 120:
@@ -235,7 +241,8 @@ def audit(raw, repeat, out, view="low1"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
-    for mode, names in [("build","package temp"), ("run","package temp repeat out"), ("audit","raw repeat out")]:
+    for mode, names in [("build","package temp"), ("run","package temp repeat out"), ("audit","raw repeat out"),
+                        ("impact","raw repeat out")]:
         sub = modes.add_parser(mode)
         if mode != "build":
             sub.add_argument("--view", choices=VIEWS, default="low1")
@@ -247,5 +254,11 @@ if __name__ == "__main__":
     elif args.mode == "run":
         collect(args.package, args.temp, args.repeat, args.out, args.view)
         sys.exit(audit(args.out,args.repeat,args.out/"Report",args.view))
+    elif args.mode == "impact":
+        from perf_dispatch_impact import report
+        args.out.mkdir(parents=True)
+        code = audit(args.raw, args.repeat, args.out/"Audit", args.view)
+        report(args.raw, args.out/"Audit", args.out, dense_case(args.view)[0])
+        sys.exit(code)
     else:
         sys.exit(audit(args.raw,args.repeat,args.out,args.view))

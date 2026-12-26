@@ -118,7 +118,7 @@ def saved_layout_issues(saved: Path) -> list[str]:
               "Emoca", "DD", "user_private"}
     groups = {
         "": engine | {"CharacterQuality", "SelectionAtlases", "Maps", "Packages", "Reports", "Temp", "Work"},
-        "Temp": pinned | {"Assets", "Build", "Tests", "WorldData", "Win64", "ObjectTrial", "Protocol"},
+        "Temp": pinned | {"Assets", "Build", "Tests", "WorldData", "Win64", "Mac", "ObjectTrial", "Protocol"},
         "Work": {"Archive", "Assets", "Recovery", "Studies", "Tools"},
         "Reports": {"Assets", "Maintenance", "Performance", "Tests"},
     }

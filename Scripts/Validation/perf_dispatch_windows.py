@@ -7,32 +7,42 @@ from perf_rules import read
 from test_world_baseline import read_table, require, write_table
 
 
+WINDOW_HEADER = "0136e79411848581369e2eaee9592b8f3ff34db03723db654936d042f154b6ff"
+# G2812 only. Reading the per-processor interrupt counts changed placement
+# substantially. Keep its raw evidence replayable without enabling these reads.
+INTERRUPT_HEADER = "81c92f51f2350ccaed4640378d1add833bb81ba731009b752f9c5e8a8fd730ba"
 PREVIOUS_HEADER = "d5bfba633476c3ce10f72987d7fcd218c8d41b0b7a575db94d6915b447190b13"
 
 
 def topology(plan, raw, count, header):
     version = plan["probe"]["instrumentation"]["perf_dispatch.inl"]
-    recorded = [r["sha256"] for r in read_table(raw/"sources.csv")
+    sources = read_table(raw/"sources.csv")
+    recorded = [r["sha256"] for r in sources
                 if Path(r["path"]).name == "perf_dispatch.inl"]
     require(recorded == [version], "dispatch source mismatch")
+    if version == INTERRUPT_HEADER:
+        generator = plan["probe"]["instrumentation"]["perf_dispatch.py"]
+        require([r["sha256"] for r in sources if Path(r["path"]).name == "perf_dispatch.py"] == [generator],
+                "interrupt generator mismatch")
     after = raw/"machine-after.json"
     if version == PREVIOUS_HEADER:
         require("machine" not in plan and not after.exists(), "mixed dispatch formats")
         return None
-    require(version == header and "machine" in plan, "unknown dispatch format")
+    require(version in (WINDOW_HEADER, INTERRUPT_HEADER, header) and "machine" in plan, "unknown dispatch format")
     machine = plan["machine"]
     require(machine == read(after) and len(machine["processors"]) == count
             and machine["frequency"] > 0, "dispatch topology")
     return machine
 
 
-def verify(key, run, machine, steps, dispatch, windows):
+def verify(key, run, machine, steps, dispatch, windows, interrupts=False):
     hz, cpus = machine["frequency"], machine["processors"]
     require(len(windows) == 608 and len(steps) == len(dispatch) == 480, "window count")
     require(run["logical_processors"] == len(cpus), "processor count")
     points = ("outer_start", "before_read", "start", "stop", "after_read", "outer_stop")
     previous_end, previous_cycles, prior = 0, 0, 0
     measured, empty = [], []
+    last_irq = {}
     for i, raw in enumerate(windows, 1):
         w = {k:int(v) for k,v in raw.items()}
         cpu, last = w["cpu"], w["end_cpu"]
@@ -54,6 +64,17 @@ def verify(key, run, machine, steps, dispatch, windows):
         reads = (w["after_read"]-w["before_read"])*1e6/hz
         common = dict(key=key, cpu=cpu, end_cpu=last, thread_cycles=cycles, switches=switches,
                       dpc_queued=queued, inner_us=inner, reads_us=reads, outer_us=outer)
+        require(all((k in w) == interrupts for k in ("interrupt_before","interrupt_after")),
+                "interrupt window format")
+        if interrupts:
+            start, stop = w["interrupt_before"], w["interrupt_after"]
+            # Reject backwards counters, including in the empty pairs. Allow uint32 roll-over.
+            count = (stop-start) % 2**32
+            gap_irq = (start-last_irq.get(cpu, start)) % 2**32
+            require(0 <= start < 2**32 and 0 <= stop < 2**32 and max(gap_irq,count) < 2**31,
+                    "interrupt order")
+            last_irq[cpu] = stop
+            common["interrupts"] = count
         if i > 480:
             empty.append(dict(sample=i-480, **common))
             continue
@@ -64,6 +85,8 @@ def verify(key, run, machine, steps, dispatch, windows):
         require(all(int(d[k]) == common[k] for k in ("cpu", "end_cpu", "thread_cycles", "switches", "dpc_queued"))
                 and gap == int(d["gap_switches"]) and abs(inner-float(d["qpc_us"])) <= .00051
                 and abs(outer-float(d["outer_us"])) <= .00051, "counter replay")
+        require(("interrupts" in d) == interrupts and
+                (not interrupts or int(d["interrupts"]) == common["interrupts"]), "interrupt replay")
         steady = cpu == last == s["first_cpu"] == s["last_cpu"]
         group = "switch_or_move" if switches or not steady else "queued" if queued else "neither"
         measured.append(dict(**s, **common, group=group, slow=int(float(s["us"]) > 100)))
@@ -96,3 +119,17 @@ def report(rows, empty, out):
                             slow_cycle_ratio=median(r["cycle_ratio"] for r in slow) if slow else "",
                             slow_wall_ratio=median(r["wall_ratio"] for r in slow) if slow else ""))
     write_table(out/"cohorts.csv", summary)
+    if "interrupts" in rows[0]:
+        by_event = defaultdict(list)
+        for r in rows:
+            if int(r["step"]) > 120:
+                by_event[r["group"], int(r["interrupts"] > 0), r["placement"]].append(r)
+        evidence = []
+        for (group, observed, placement), cohort in sorted(by_event.items()):
+            slow = [r for r in cohort if r["slow"]]
+            evidence.append(dict(group=group, interrupt_seen=observed, placement=placement,
+                                 steps=len(cohort), slow=len(slow),
+                                 empty_slow=sum(int(r["candidates"]) == 0 for r in slow),
+                                 slow_cycle_ratio=median(r["cycle_ratio"] for r in slow) if slow else "",
+                                 slow_wall_ratio=median(r["wall_ratio"] for r in slow) if slow else ""))
+        write_table(out/"interrupts.csv", evidence)

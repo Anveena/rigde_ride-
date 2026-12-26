@@ -5,6 +5,11 @@ THIRD_PARTY_INCLUDES_START
 #include <dxgi1_4.h>
 THIRD_PARTY_INCLUDES_END
 #include "Windows/HideWindowsPlatformTypes.h"
+#elif PLATFORM_MAC
+#include "DynamicRHI.h"
+THIRD_PARTY_INCLUDES_START
+#import <Metal/Metal.h>
+THIRD_PARTY_INCLUDES_END
 #endif
 
 uint64 RideVideoMemory(uint64& Budget)
@@ -34,6 +39,14 @@ uint64 RideVideoMemory(uint64& Budget)
         Factory->Release();
     }
     FPlatformProcess::FreeDllHandle(Lib);
+#elif PLATFORM_MAC
+    // Query the renderer's device, including on Macs with multiple GPUs.
+    if (RHIGetInterfaceType() == ERHIInterfaceType::Metal)
+    {
+        id<MTLDevice> Device = (__bridge id<MTLDevice>)GDynamicRHI->RHIGetNativeDevice();
+        Budget = Device.recommendedMaxWorkingSetSize;
+        Total = Device.currentAllocatedSize;
+    }
 #endif
     return Total;
 }

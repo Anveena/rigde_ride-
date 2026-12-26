@@ -5,11 +5,17 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
+#if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
+#pragma comment(lib, "bcrypt.lib")
+#endif
 
 THIRD_PARTY_INCLUDES_START
-#pragma comment(lib, "bcrypt.lib")
+#if PLATFORM_MAC
+#include <CommonCrypto/CommonDigest.h>
+#elif PLATFORM_WINDOWS
 #include <bcrypt.h>
+#endif
 #pragma push_macro("check")
 #pragma push_macro("verify")
 #undef check
@@ -53,9 +59,15 @@ namespace RidgeCatalog
     static FString Digest(const std::string& Bytes)
     {
         uint8 Result[32]{};
+#if PLATFORM_MAC
+        if (!CC_SHA256(Bytes.data(), static_cast<CC_LONG>(Bytes.size()), Result)) return {};
+#elif PLATFORM_WINDOWS
         if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0,
             reinterpret_cast<PUCHAR>(const_cast<char*>(Bytes.data())), uint32(Bytes.size()), Result, sizeof(Result)) != 0)
             return {};
+#else
+#error RidgeRide requires a platform SHA-256 implementation
+#endif
         return BytesToHex(Result, sizeof(Result)).ToLower();
     }
 

@@ -4,7 +4,7 @@ param([string]$EngineRoot=$env:UE_59_ROOT)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 & "$root/Scripts/Coordination/Get-CodeLock.ps1" -Heartbeat | Out-Null
-$python=if ($env:PYTHON_EXE) { $env:PYTHON_EXE } else { "$EngineRoot/Engine/Binaries/ThirdParty/Python3/3.13/Win64/python.exe" }
+$python=& "$root/Scripts/Build/Get-EnginePython.ps1" -EngineRoot $EngineRoot
 if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Set UE_59_ROOT or PYTHON_EXE first.' }
 $tools=if ($env:RIDGE_PROTOCOL_TOOLS) { $env:RIDGE_PROTOCOL_TOOLS } else { "$root/Saved/Work/Tools/Protocol/30.0" }
 if (Test-Path -LiteralPath $tools) { throw "Choose a fresh RIDGE_PROTOCOL_TOOLS directory. Already exists: $tools" }
@@ -15,10 +15,21 @@ function Save-ProtocolFile([string]$Url,[string]$Name,[string]$Hash) {
     Invoke-WebRequest -Uri $Url -OutFile $path -TimeoutSec 90
     if ((Get-FileHash -LiteralPath $path).Hash -ne $Hash) { throw "SHA-256 mismatch: $Name" }
 }
-Save-ProtocolFile 'https://github.com/protocolbuffers/protobuf/releases/download/v30.0/protoc-30.0-win64.zip' 'protoc.zip' 'C84C30DAC88C68B40A2E47C5B6C762DC1EC09AEEB32C1D1E7ECF25D79DCF9CDA'
+$release='https://github.com/protocolbuffers/protobuf/releases/download/v30.0'
+if ($IsMacOS) {
+    Save-ProtocolFile "$release/protoc-30.0-osx-universal_binary.zip" 'protoc.zip' '31418A84F0FAA1F636FF99A59611525F716F584537F673F1FA6FBAA23E9BE0F8'
+    $wheel='protobuf-6.30.0-cp39-abi3-macosx_10_9_universal2.whl'
+    Save-ProtocolFile "https://files.pythonhosted.org/packages/a1/7d/a7dfa7aa3deda114920b1ed57c0026e85a976e74658db2784a0443510252/$wheel" $wheel '52D4BB6FE76005860E1D0B8BFA126F5C97C19CC82704961F60718F50BE16942D'
+} else {
+    Save-ProtocolFile "$release/protoc-30.0-win64.zip" 'protoc.zip' 'C84C30DAC88C68B40A2E47C5B6C762DC1EC09AEEB32C1D1E7ECF25D79DCF9CDA'
+    $wheel='protobuf-6.30.0-cp310-abi3-win_amd64.whl'
+    Save-ProtocolFile "https://files.pythonhosted.org/packages/57/50/2ea2fb4533321438f5106723c70c303529ba184540e619ebe75e790d402e/$wheel" $wheel '9B33D51CC95A7EC4F407004C8B744330B6911A37A782E2629C67E1E8AC41318F'
+}
 Expand-Archive -LiteralPath "$tools/protoc.zip" -DestinationPath "$tools/protoc"
-$wheel='protobuf-6.30.0-cp310-abi3-win_amd64.whl'
-Save-ProtocolFile "https://files.pythonhosted.org/packages/57/50/2ea2fb4533321438f5106723c70c303529ba184540e619ebe75e790d402e/$wheel" $wheel '9B33D51CC95A7EC4F407004C8B744330B6911A37A782E2629C67E1E8AC41318F'
+if ($IsMacOS) {
+    & /bin/chmod +x "$tools/protoc/bin/protoc"
+    if ($LASTEXITCODE) { throw 'Cannot set protoc executable permission' }
+}
 & $python -I -m pip install --no-index --no-deps --disable-pip-version-check --no-compile --target "$tools/python" "$tools/$wheel"
 if ($LASTEXITCODE) { throw 'Local Python protobuf install failed' }
 $pb='https://raw.githubusercontent.com/protocolbuffers/protobuf/v30.0/src/google/protobuf'

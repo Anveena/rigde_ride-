@@ -35,6 +35,37 @@ bool FPlacementIdentityTest::RunTest(const FString&)
         SameId("Leading_Ab") && SameId("lEADING_ab") &&
         SameId("lEADING_"+std::string(88,'q')) && SameId("lEADING_"+std::string(89,'q')))) return false;
 
+    // A cursor borrows the frozen definitions, never strings from a decoded chunk.
+    {
+        FRideWorld Fixture;
+        ObjectAssembly::FAssembly Load(Fixture);
+        for (const char* Text : {"Span","Span_1","Ramp"})
+            Load.Definitions.Add(FName(Text)).KeyText=Text;
+        ObjectAssembly::FDefinitionCursor Cursor(Load.Definitions);
+        auto Add=[&](const std::string& Id,const std::string& Ref,uint64 Expected=0)
+        {
+            return Load.PlaceInstance(Id,Ref,FVector::ZeroVector,0.,Expected,Cursor);
+        };
+        std::string Chunk="Span";
+        if (!TestTrue(TEXT("Cold lookup"),Add("One",Chunk))) return false;
+        Chunk="Span_1";
+        if (!TestTrue(TEXT("Two exact template matches across chunks"),
+            Add("Two",Chunk) && Cursor.Match("Span") && Cursor.Match("Span_1") &&
+            Add("Three","Span",ObjectAssembly::StableId("Three")))) return false;
+        if (!TestTrue(TEXT("Failed references never replace a valid cached template"),
+            !Add("Four","span") && !Add("Four","SPAN_1") && !Add("Four",std::string("Span\0X",6)) &&
+            !Add("Four","") && !Add("Four","None") && !Add("Four","Other") &&
+            !Add("Four",std::string(97,'A')) && Cursor.Match("Span") && Cursor.Match("Span_1"))) return false;
+        if (!TestTrue(TEXT("A hit still checks identity and uniqueness"),
+            !Add("Four","Span",ObjectAssembly::StableId("Two")) && !Add("1Bad","Span") &&
+            !Add("one","Span") && Add("Four","Ramp") && !Cursor.Match("Span") &&
+            Add("Five","Span") && Fixture.Contacts.Instances.Num()==5)) return false;
+        FRideWorld Other;
+        ObjectAssembly::FAssembly Next(Other);
+        if (!TestFalse(TEXT("Never reuse a cursor from another assembly"),
+            Next.PlaceInstance("Six","Span",FVector::ZeroVector,0.,0,Cursor))) return false;
+    }
+
     FInstanceLabelIndex Index;
     TArray<uint64> Keys;
     for (uint64 Id=1;Keys.Num()<65;++Id)

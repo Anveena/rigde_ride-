@@ -241,7 +241,7 @@ namespace WorldMessages
         if (Offset!=Size) return false;
         Error=TEXT("objects.pb assembly budget/total");
         if (!Assembly.Reserve(int32(D.total()))) return false;
-        FDefinitionCursor Cursor;
+        FDefinitionCursor Cursor(Assembly.Definitions);
         uint32 StreamCrc=0;
 #if WITH_DEV_AUTOMATION_TESTS
         const int32 NamesBefore=FName::GetNumAnsiNames()+FName::GetNumWideNames();
@@ -273,9 +273,8 @@ namespace WorldMessages
             {
                 FVector P;
                 if (Item.has_stable_id()!=Modern || (Modern && !Item.stable_id()) ||
-                    !ObjectId(Item.definition_id()) || !Item.has_yaw_deg() || !Triple(Item.position_cm(),P) ||
-                    !Assembly.Place(Item.id(),Cursor.KeyFor(Item.definition_id()),P,Item.yaw_deg(),
-                                    &Item.definition_id(),Item.stable_id(),&Cursor))
+                    !Item.has_yaw_deg() || !Triple(Item.position_cm(),P) ||
+                    !Assembly.PlaceInstance(Item.id(),Item.definition_id(),P,Item.yaw_deg(),Item.stable_id(),Cursor))
                 {
                     Error+=TEXT(".id/stable_id/definition_id/position_cm/yaw_deg ");
                     Error+=Assembly.Failure;

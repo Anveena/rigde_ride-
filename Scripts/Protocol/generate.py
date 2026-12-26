@@ -1,4 +1,4 @@
-"""Offline, deterministic generation for the Win64 Development protocol probe."""
+"""Offline, deterministic generation using the host UE 5.9 toolchain."""
 import argparse
 from hashlib import sha256
 import os
@@ -13,7 +13,8 @@ SCHEMA = ROOT / "Protocol"
 GENERATED = ROOT / "Intermediate/RidgeProtocol"
 TOOLS = Path(os.getenv("RIDGE_PROTOCOL_TOOLS", ROOT / "Saved/Work/Tools/Protocol/30.0")).resolve()
 PY_VERSION = "6.30.0"
-PROTOC = TOOLS / "protoc/bin/protoc.exe"
+MAC = sys.platform == "darwin"
+PROTOC = TOOLS / "protoc/bin" / ("protoc" if MAC else "protoc.exe")
 # The installed engine can lack textual includes. Never mix headers from ProtobufEditor.
 SUPPLEMENTS = {
     "google/protobuf/port_def.inc": "948c73d163b93fa6f5335f2b17f2701a47121f09fbe571fb65616c14ea49c22c",
@@ -50,7 +51,7 @@ def check_tools(engine):
     require(re.search(r"^#define PROTOBUF_OSS_VERSION 6030000\s*$", header.read_text(), re.M),
             f"expected UE Protobuf 6030000 in {header}")
     for name in ("libprotobuf", "libutf8_range", "libutf8_validity", "libupb"):
-        lib = base / f"lib/Win64/x64/Release/{name}.lib"
+        lib = base / (f"lib/Mac/Release/{name}.a" if MAC else f"lib/Win64/x64/Release/{name}.lib")
         require(lib.is_file() and lib.stat().st_size, f"missing {lib}")
     require(PROTOC.is_file(), f"missing compiler: {PROTOC}")
     version = subprocess.check_output([PROTOC, "--version"], text=True).strip()

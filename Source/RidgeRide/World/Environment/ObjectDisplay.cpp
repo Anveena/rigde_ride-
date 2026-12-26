@@ -1,8 +1,11 @@
 #include "ObjectDisplay.h"
+#include "ModelPlacement.h"
 #include "Debug/RideBaseline.h"
 #include "World/Terrain/WorldDefinition.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -15,8 +18,7 @@ namespace
     ARidgeObjectBatch* Models(UWorld& World,UStaticMesh* Mesh,const FGroup& Group)
     {
         if (!Mesh) return nullptr;
-        const auto Bounds=Mesh->GetBounds();
-        const FVector Pivot=Bounds.Origin-FVector(0.,0.,Bounds.BoxExtent.Z);
+        ObjectDisplay::FModelPlacement Placement(Mesh->GetBounds());
         auto* Actor=World.SpawnActor<ARidgeObjectBatch>();
         if (!Actor) return nullptr;
         auto* Component=NewObject<UInstancedStaticMeshComponent>(Actor);
@@ -34,10 +36,7 @@ namespace
         {
             LargestAxisCm=FMath::Max(LargestAxisCm,Data->Size.GetMax());
             Centers+=Data->Origin;
-            // Bottom-centre anchor independent of the artist's pivot.
-            const FVector Scale=Data->Size/(Bounds.BoxExtent*2.);
-            const FRotator Rotation(0.,Data->Yaw,0.);
-            Instances.Emplace(Rotation,Data->Origin-Rotation.RotateVector(Pivot*Scale),Scale);
+            Instances.Add(Placement.At(Data->Origin,Data->Size,Data->Yaw));
             Actor->InstanceIds.Add(Data->Id); // Immutable instance index -> placement ID.
         }
         // Only spatially extended batches need a per-view distance limit. Use the
@@ -118,25 +117,50 @@ bool ObjectDisplay::Build(UWorld& World,UMaterialInterface* Material,TArray<TWea
     // All models currently use their mesh materials and the same visibility policy.
     // Procedural panels have independent geometry and per-panel colours.
     TMap<FString,FGroup> Groups;
+    FGroup* Last=nullptr;
     for (const auto& Data : FRideWorld::Get().Visuals)
     {
         if (!Data.Mesh.IsEmpty())
         {
-            Groups.FindOrAdd(Data.Mesh).Add(&Data);
+            // Consecutive placements need no path hash. FindOrAdd may move
+            // the map's storage, so always replace Last when touching it.
+            if (!Last || !Data.Mesh.Equals(Last->Last()->Mesh,ESearchCase::CaseSensitive))
+                Last=&Groups.FindOrAdd(Data.Mesh);
+            Last->Add(&Data);
             continue;
         }
         auto* Actor=Panel(World,Data,Material);
         if (!Actor) return false;
         Actors.Add(Actor);
     }
+    if (Groups.IsEmpty()) return true;
+
+    // Submit all unique paths before waiting. Keep the handle alive until the
+    // components own the meshes. No request escapes this synchronous build.
+    TSharedPtr<FStreamableHandle> Batch;
+    TArray<UStaticMesh*> Meshes;
+    {
+        RIDGE_PHASE(Mesh);
+        TArray<FSoftObjectPath> Paths;
+        Paths.Reserve(Groups.Num());
+        for (const auto& Group : Groups) Paths.Emplace(Group.Key);
+        Batch=UAssetManager::GetStreamableManager().RequestSyncLoad(Paths);
+        if (!Batch || !Batch->HasLoadCompleted() || Batch->HasError()) return false;
+
+        // The streamable manager can deduplicate paths. Never pair components
+        // to assets by completion order or publish a partial set of models.
+        Meshes.Reserve(Paths.Num());
+        for (const auto& Path : Paths)
+        {
+            auto* Mesh=Cast<UStaticMesh>(Path.ResolveObject());
+            if (!IsValid(Mesh)) return false;
+            Meshes.Add(Mesh);
+        }
+    }
+    int32 Index=0;
     for (const auto& Group : Groups)
     {
-        UStaticMesh* Mesh;
-        {
-            RIDGE_PHASE(Mesh);
-            Mesh=LoadObject<UStaticMesh>(nullptr,*Group.Key);
-        }
-        if (auto* Actor=Models(World,Mesh,Group.Value)) Actors.Add(Actor);
+        if (auto* Actor=Models(World,Meshes[Index++],Group.Value)) Actors.Add(Actor);
         else return false;
     }
     return true;
